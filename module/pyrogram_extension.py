@@ -991,15 +991,22 @@ def record_download_status(func):
         file_formats: dict,
         node: TaskNode,
     ):
-        if _download_cache[(node.chat_id, message.id)] is DownloadStatus.Downloading:
+        cache_key = (node.chat_id, message.id)
+        if _download_cache[cache_key] is DownloadStatus.Downloading:
             return DownloadStatus.Downloading, None
 
-        _download_cache[(node.chat_id, message.id)] = DownloadStatus.Downloading
-
-        status, file_name = await func(client, message, media_types, file_formats, node)
-
-        _download_cache[(node.chat_id, message.id)] = status
-
+        _download_cache[cache_key] = DownloadStatus.Downloading
+        try:
+            status, file_name = await func(
+                client, message, media_types, file_formats, node
+            )
+        except BaseException:
+            # A cancelled or crashed download must not leave a Downloading marker
+            # behind. Otherwise the next resume is short-circuited by the guard
+            # above and the task stays "downloading" at 0 bytes forever.
+            _download_cache.store.pop(cache_key, None)
+            raise
+        _download_cache[cache_key] = status
         return status, file_name
 
     return inner

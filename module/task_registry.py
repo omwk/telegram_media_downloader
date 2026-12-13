@@ -64,3 +64,15 @@ def clear_paused(chat_id, message_id) -> None:
 
 def active_keys() -> list:
     return list(_registry.keys())
+
+
+def reset() -> None:
+    """Clear all live task locks and pause flags on process (re)start.
+
+    The admin "restart" button re-runs main() inside the same Python process,
+    so module-level state survives. Without this, a task that was mid-download
+    (or paused) before the restart keeps its stale registry entry/pause flag,
+    and the resume path silently refuses to re-enqueue it -> stuck at 0%.
+    """
+    _registry.clear()
+    _paused_keys.clear()

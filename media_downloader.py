@@ -36,6 +36,7 @@ from module.pyrogram_extension import (
     fetch_message,
     get_extension,
     record_download_status,
+    reset_download_cache,
     report_bot_download_status,
     set_max_concurrent_transmissions,
     set_meta_data,
@@ -1033,15 +1034,9 @@ async def worker(client: pyrogram.client.Client):
                 # there too. Otherwise a worker that already picked the task up is
                 # still rendered as "queued".
                 storage.set_progress_status(node.chat_id, message.id, "downloading")
-                logger.info(
-                    f"Start download task {node.chat_id}/{message.id} "
-                    f"client={'node' if node.client else 'main'} "
-                    f"msg_chat={getattr(getattr(message, 'chat', None), 'id', None)}"
-                )
-
+                logger.info(f"Start download task {node.chat_id}/{message.id}")
                 if node.is_stop_transmission:
                     continue
-
                 if node.client:
                     await download_task(node.client, message, node)
                 else:
@@ -1481,6 +1476,13 @@ def main():
     global auth_service, _main_client, _clients_ready
     app.is_running = True
     _clients_ready = False
+    # A web "restart" re-runs main() in the same Python process, so module-level
+    # caches survive. A task that was mid-download leaves a stale "Downloading"
+    # entry in _download_cache; record_download_status() would then treat the
+    # resumed task as already running and skip it forever (stuck at 0 bytes).
+    reset_download_cache()
+    # Drop stale task locks and pause flags from the previous run too.
+    task_registry.reset()
     if consume_admin_password_reset(app.config_file):
         disable_admin_login_requirement()
         logger.success(
