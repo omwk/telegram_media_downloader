@@ -1010,18 +1010,26 @@ async def worker(client: pyrogram.client.Client):
             message = item[0]
             node: TaskNode = item[1]
 
-            get_storage().update_queue_status(node.chat_id, message.id, "downloading")
-            logger.info(f"Start download task {node.chat_id}/{message.id}")
-
-            if node.is_stop_transmission:
-                continue
-
             try:
+                storage = get_storage()
+                storage.update_queue_status(node.chat_id, message.id, "downloading")
+                # The task page reads progress rows first, so the status must move
+                # there too. Otherwise a worker that already picked the task up is
+                # still rendered as "queued".
+                storage.set_progress_status(node.chat_id, message.id, "downloading")
+                logger.info(f"Start download task {node.chat_id}/{message.id}")
+
+                if node.is_stop_transmission:
+                    continue
+
                 if node.client:
                     await download_task(node.client, message, node)
                 else:
                     await download_task(client, message, node)
             finally:
+                # Release the registry lock on every exit path, including a
+                # task cancelled before pickup or a failed status update.
+                # A leaked lock makes every later resume silently no-op.
                 task_registry.unregister(node.chat_id, message.id)
         except Exception as e:
             logger.exception(f"{e}")
@@ -1154,7 +1162,21 @@ async def _resume_queue_row(row, client: pyrogram.Client) -> bool:
             )
             storage.update_queue_status(row["chat_id"], row["message_id"], "queued")
             return False
-        await add_download_task(message, node)
+
+        # A previous attempt may have registered the task in memory before the
+        # process restarted or the download was interrupted. Without clearing
+        # that stale lock add_download_task() silently refuses to enqueue.
+        if row.get("status") != "downloading":
+            task_registry.unregister(row["chat_id"], row["message_id"])
+
+        added = await add_download_task(message, node)
+        if not added:
+            logger.warning(
+                f"Task {row['chat_id']}/{row['message_id']} was not enqueued; "
+                f"keeping it queued for retry"
+            )
+            storage.update_queue_status(row["chat_id"], row["message_id"], "queued")
+            return False
         return True
     except Exception as exc:
         logger.warning(

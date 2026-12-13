@@ -806,6 +806,9 @@ def api_tasks_resume():
         if existing.get(key) is not None:
             progress_update[key] = existing[key]
     storage.upsert_progress(progress_update)
+    # upsert_progress keeps an old error when the incoming one is empty, so
+    # the stale "program restarted" message must be cleared explicitly.
+    storage.set_progress_status(chat_id, message_id, "queued", error="")
     if _resume_task_callback is None:
         return jsonify({"ok": False, "error": "resume callback not ready"}), 503
     result = _run_async(_resume_task_callback(chat_id, message_id))
@@ -862,6 +865,7 @@ def api_tasks_batch():
                     if existing.get(key) is not None:
                         update[key] = existing[key]
                 storage.upsert_progress(update)
+                storage.set_progress_status(chat_id, message_id, "queued", error="")
                 if _resume_task_callback is not None:
                     result = _run_async(_resume_task_callback(chat_id, message_id))
                     if not result.get("ok"):

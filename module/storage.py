@@ -368,6 +368,34 @@ class Storage:
             rows = conn.execute(sql, params).fetchall()
         return [dict(row) for row in rows]
 
+    def set_progress_status(
+        self, chat_id, message_id: int, status: str, error: Optional[str] = None
+    ) -> None:
+        """Update only the status of a progress row, preserving byte counts."""
+        with self._connect() as conn:
+            if error is not None:
+                conn.execute(
+                    "UPDATE download_progress SET status = ?, error = ?, "
+                    "download_speed = 0, updated_at = ? "
+                    "WHERE chat_id = ? AND message_id = ?",
+                    (status, str(error), time.time(), str(chat_id), int(message_id)),
+                )
+            elif status == "downloading":
+                # A stale "program restarted" error must not survive a real
+                # retry, otherwise the task page keeps showing it forever.
+                conn.execute(
+                    "UPDATE download_progress SET status = ?, error = '', "
+                    "download_speed = 0, updated_at = ? "
+                    "WHERE chat_id = ? AND message_id = ?",
+                    (status, time.time(), str(chat_id), int(message_id)),
+                )
+            else:
+                conn.execute(
+                    "UPDATE download_progress SET status = ?, download_speed = 0, "
+                    "updated_at = ? WHERE chat_id = ? AND message_id = ?",
+                    (status, time.time(), str(chat_id), int(message_id)),
+                )
+
     def get_progress_item(self, chat_id, message_id: int) -> Optional[Dict[str, Any]]:
         with self._connect() as conn:
             row = conn.execute(
