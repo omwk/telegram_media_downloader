@@ -424,7 +424,7 @@ class Application:
         self.caption_entities_dict: dict = {}
         self.max_concurrent_transmissions: int = 1
         self.web_host: str = "0.0.0.0"
-        self.web_port: int = 5000
+        self.web_port: int = 5505
         self.max_download_task: int = 5
         self.language = Language.EN
         self.after_upload_telegram_delete: bool = True
@@ -473,15 +473,15 @@ class Application:
         """
         # pylint: disable = R0912
         # TODO: judge the storage if enough,and provide more path
-        if _config.get("save_path") is not None:
+        if _config.get("save_path"):
             self.save_path = _config["save_path"]
 
         self.api_id = _clean_required_text(_config.get("api_id"))
         self.api_hash = _clean_required_text(_config.get("api_hash"))
         self.bot_token = _clean_required_text(_config.get("bot_token"))
 
-        self.media_types = _config["media_types"]
-        self.file_formats = _config["file_formats"]
+        self.media_types = _config.get("media_types", self.media_types)
+        self.file_formats = _config.get("file_formats", self.file_formats)
 
         self.hide_file_name = _config.get("hide_file_name", False)
 
@@ -526,14 +526,36 @@ class Application:
         self.file_name_prefix_split = _config.get(
             "file_name_prefix_split", self.file_name_prefix_split
         )
-        self.web_host = _config.get("web_host", self.web_host)
-        self.web_port = _config.get("web_port", self.web_port)
+        self.web_host = str(_config.get("web_host") or self.web_host)
+
+        # An empty or template config.yaml must still boot the web setup page.
+        # Invalid values fall back to the default port instead of crashing.
+        try:
+            configured_port = _config.get("web_port", self.web_port)
+            self.web_port = int(configured_port)
+            if not 1 <= self.web_port <= 65535:
+                raise ValueError("port out of range")
+        except (TypeError, ValueError):
+            logger.warning(
+                f"invalid web_port in config: {_config.get('web_port')!r}; "
+                f"using {self.web_port}"
+            )
 
         # TODO: add check if expression exist syntax error
 
-        self.max_download_task = _config.get(
-            "max_download_task", self.max_download_task
-        )
+        try:
+            configured_workers = int(
+                _config.get("max_download_task", self.max_download_task)
+            )
+            if not 1 <= configured_workers <= 5:
+                raise ValueError("max_download_task out of range")
+            self.max_download_task = configured_workers
+        except (TypeError, ValueError):
+            logger.warning(
+                f"invalid max_download_task in config: "
+                f"{_config.get('max_download_task')!r}; "
+                f"using {self.max_download_task}"
+            )
 
         self.max_concurrent_transmissions = self.max_download_task * 5
 
@@ -653,9 +675,9 @@ class Application:
                         it
                     ] = True
 
-            self.chat_download_config[self._chat_id].last_read_message_id = _config[
-                "last_read_message_id"
-            ]
+            self.chat_download_config[
+                self._chat_id
+            ].last_read_message_id = _config.get("last_read_message_id", 0)
             download_filter_dict = _config.get("download_filter", None)
 
             self.config["chat"] = [

@@ -7,8 +7,8 @@ services:
     image: telegram_media_downloader:local
     pull_policy: build
     ports:
-      # Web admin port. Change both sides if you set web_port differently.
-      - "5001:5001"
+      # Web admin port. Default web_port is 5505; change both sides if needed.
+      - "5505:5505"
     #environment:
     #  - http_proxy=http://192.168.101.30:10811
     #  - https_proxy=http://192.168.101.30:10811

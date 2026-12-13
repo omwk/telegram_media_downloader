@@ -459,6 +459,18 @@ def api_config_get():
     data.setdefault("max_download_task", _app.max_download_task)
     data.setdefault("max_concurrent_transmissions", _app.max_concurrent_transmissions)
 
+    # A blank config.yaml leaves the raw config empty. Expose the effective
+    # runtime values (not just setdefault) so a stored null/empty value cannot
+    # render a blank setup form. The web port defaults to 5505.
+    data["save_path"] = _app.save_path
+    data["web_host"] = _app.web_host
+    data["web_port"] = _app.web_port
+    data["language"] = _app.language.name
+    data["log_level"] = _app.log_level
+    data["debug_web"] = _app.debug_web
+    data["media_types"] = list(_app.media_types or [])
+    data["file_formats"] = dict(_app.file_formats or {})
+
     # User-facing options that older stored configs may not contain yet.
     # Expose their effective values so the admin page never shows blank fields.
     data.setdefault("hide_file_name", _app.hide_file_name)

@@ -951,6 +951,7 @@ def _check_config() -> bool:
     print_meta(logger)
     try:
         _load_config()
+        os.makedirs(app.log_file_path, exist_ok=True)
         logger.add(
             os.path.join(app.log_file_path, "tdl.log"),
             rotation="10 MB",

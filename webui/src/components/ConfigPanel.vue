@@ -141,7 +141,7 @@ async function save() {
     const payload = JSON.parse(JSON.stringify(config.value))
 
     payload.api_id = Number(payload.api_id)
-    payload.web_port = Number(payload.web_port || 5001)
+    payload.web_port = Number(payload.web_port || 5505)
     payload.max_download_task = Math.min(
       5,
       Math.max(1, Number(payload.max_download_task || 5)),

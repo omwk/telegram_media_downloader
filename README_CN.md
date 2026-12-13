@@ -122,7 +122,7 @@ docker compose -f docker-compose.ghcr.yml up -d
 - 网络：**host 模式**（不要做端口映射，见下方说明）
 - 挂载目录参考 `docker-compose.ghcr.yml`：`downloads`、`config.yaml`、`data.yaml`、`data`、`log`、`sessions`、`temp`、`rclone`
 
-> **为什么要 host 网络**：部分 NAS（如 fnOS）的 Docker 桥接/NAT 转发存在问题——容器端口用 `5101:5001` 映射后，NAS 本机 `curl 127.0.0.1` 正常，但局域网其它机器访问会超时。改用 host 网络后容器直接绑定 NAS 的 5001 端口，可正常访问。host 模式下不要再填端口映射，Web 端口改在 `config.yaml` 的 `web_port` 里设置。
+> **为什么要 host 网络**：部分 NAS（如 fnOS）的 Docker 桥接/NAT 转发存在问题——容器端口用 `5101:5001` 映射后，NAS 本机 `curl 127.0.0.1` 正常，但局域网其它机器访问会超时。改用 host 网络后容器直接绑定 NAS 的端口（默认 `5505`），可正常访问。host 模式下不要再填端口映射，Web 端口改在 `config.yaml` 的 `web_port` 里设置。
 
 升级时只需重新拉取镜像并重建容器：
 ```sh
@@ -140,7 +140,7 @@ cd telegram_media_downloader
 # 必须在仓库根目录执行，确保 Dockerfile 就在当前目录
 mkdir -p downloads log sessions temp data rclone
 
-# 按需修改配置。后台端口默认 5001，docker-compose.yml 已映射 5001:5001
+# 按需修改配置。后台端口默认 5505，docker-compose.yml 已映射 5505:5505
 vi config.yaml
 
 docker compose up -d --build
@@ -376,7 +376,7 @@ cd ..
 python media_downloader.py
 ```
 
-浏览器打开 `http://127.0.0.1:5001`（端口可在 config.yaml 或后台配置页修改）。
+浏览器打开 `http://127.0.0.1:5505`（端口可在 config.yaml 或后台配置页修改；空配置或模板配置也会进入此页面）。
 
 如果 Telegram 尚未登录，后台会显示登录页，按提示完成手机号或二维码登录即可；session 保存在 `sessions/media_downloader.session`。
 

@@ -8,7 +8,7 @@ services:
     # Use host networking instead of a published bridge port.
     # On some NAS systems (e.g. fnOS) Docker's bridge/NAT forwarding drops
     # external traffic even though localhost and docker-proxy work fine.
-    # With host mode the web app binds directly to the NAS on port 5001.
+    # With host mode the web app binds directly to the NAS on port 5505.
     # To change the web port, set web_port in config.yaml (not in this file).
     network_mode: host
     volumes:
