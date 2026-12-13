@@ -211,6 +211,15 @@ def disable_admin_login_requirement() -> None:
     _flask_app.config["LOGIN_DISABLED"] = True
 
 
+def enable_admin_login_requirement() -> None:
+    """Re-enable login enforcement right after a password is set.
+
+    Keeps the set/clear toggle symmetric: clearing disables login live, so
+    setting must restore it live too (the caller is already logged in).
+    """
+    _flask_app.config["LOGIN_DISABLED"] = False
+
+
 # ----------------------------------------------------------------------
 # auth pages
 # ----------------------------------------------------------------------
@@ -263,6 +272,7 @@ def api_admin_password_set():
     if len(password) < 4:
         return jsonify({"ok": False, "error": "password too short"}), 400
     get_storage().set_admin_password(password)
+    enable_admin_login_requirement()
     return jsonify({"ok": True})
 
 
