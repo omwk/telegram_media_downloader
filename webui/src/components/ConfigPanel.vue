@@ -43,6 +43,7 @@ const uploadDrive = ref({
   after_upload_file_delete: false,
 })
 const adminPassword = ref('')
+const hasPassword = ref(false)
 const instantMinMb = ref(8)
 const error = ref('')
 const notice = ref('')
@@ -175,6 +176,13 @@ async function load() {
       ...defaultProxy,
       ...((data.proxy && typeof data.proxy === 'object') ? data.proxy : {}),
     }
+
+    try {
+      const status = await api.get('/api/admin/password/status')
+      hasPassword.value = !!status.has_password
+    } catch (_) {
+      hasPassword.value = false
+    }
   } catch (e) {
     error.value = e.message
   }
@@ -287,7 +295,21 @@ async function savePassword() {
   try {
     await api.post('/api/admin/password', { password: adminPassword.value })
     adminPassword.value = ''
+    hasPassword.value = true
     notice.value = '管理密码已设置，下次登录生效。'
+  } catch (e) {
+    error.value = e.message
+  }
+}
+
+async function clearPassword() {
+  error.value = ''
+  notice.value = ''
+  try {
+    await api.post('/api/admin/password/clear')
+    adminPassword.value = ''
+    hasPassword.value = false
+    notice.value = '管理密码已清除，现在访问后台无需登录。'
   } catch (e) {
     error.value = e.message
   }
@@ -338,11 +360,13 @@ onMounted(load)
           </select>
         </div>
         <div class="field">
-          <label>后台管理密码 <Help tip="设置后登录后台需要输入密码；至少 4 位，单独保存。忘记密码时，在 config.yaml 中添加 reset_admin_password: true 并重启程序，启动后会自动清除密码并把该配置改回 false。" /></label>
-          <div style="display: flex; gap: 10px">
+          <label>后台管理密码 <Help tip="设置后登录后台需要输入密码；至少 4 位，单独保存。要取消密码保护，直接点“清除密码”，立即生效、无需重启。忘记密码无法登录时，可在 config.yaml 添加 reset_admin_password: true 并重启程序清除。" /></label>
+          <div style="display: flex; gap: 10px; align-items: center">
             <input v-model="adminPassword" type="password" placeholder="至少 4 位" />
             <button class="btn" @click="savePassword">设置密码</button>
+            <button v-if="hasPassword" class="btn danger" @click="clearPassword">清除密码</button>
           </div>
+          <p v-if="hasPassword" class="field-hint">当前已启用密码保护，点击“清除密码”后访问后台将不再需要登录。</p>
         </div>
       </div>
     </div>

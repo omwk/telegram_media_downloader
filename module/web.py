@@ -266,6 +266,29 @@ def api_admin_password_set():
     return jsonify({"ok": True})
 
 
+@_flask_app.route("/api/admin/password/clear", methods=["POST"])
+@login_required
+def api_admin_password_clear():
+    """Remove the admin password so the dashboard needs no login.
+
+    Takes effect immediately in the running web process (no restart needed)
+    and persists across restarts, because the stored hash/salt and the legacy
+    plaintext web_login_secret are all removed from storage.
+    """
+    global _app
+    storage = get_storage()
+    storage.set_setting("admin_password_hash", "")
+    storage.set_setting("admin_password_salt", "")
+    stored_config = storage.get_config()
+    if isinstance(stored_config, dict) and stored_config.get("web_login_secret"):
+        stored_config["web_login_secret"] = ""
+        storage.save_config(stored_config)
+    if _app is not None:
+        _app.web_login_secret = ""
+    disable_admin_login_requirement()
+    return jsonify({"ok": True})
+
+
 # ----------------------------------------------------------------------
 # dashboard / status
 # ----------------------------------------------------------------------
