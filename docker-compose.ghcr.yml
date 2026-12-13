@@ -1,0 +1,22 @@
+# Use the image built by GitHub Actions (no local build required).
+# Pull: ghcr.io/omwk/telegram_media_downloader:latest
+services:
+  telegram_media_downloader:
+    image: ghcr.io/omwk/telegram_media_downloader:latest
+    pull_policy: always
+    ports:
+      # Web admin port. Change both sides if you set web_port differently.
+      - "5001:5001"
+    volumes:
+      # Edit these for your environment
+      - "./downloads/:/app/downloads/"
+      - "./rclone/:/root/.config/rclone/"
+
+      # Persisted configuration and data
+      - "./config.yaml:/app/config.yaml"
+      - "./data.yaml:/app/data.yaml"
+      - "./data/:/app/data/"
+      - "./log/:/app/log/"
+      - "./sessions/:/app/sessions"
+      - "./temp/:/app/temp"
+    restart: unless-stopped

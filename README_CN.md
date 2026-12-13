@@ -94,36 +94,62 @@ pip3 install -r requirements.txt
 ## Docker容器
 > 更详细安装教程请查看wiki
 
-确保安装了 **docker** 和 **docker-compose**。本分支包含 Web 管理后台和 SQLite 持久化，**不能再使用上游镜像**，必须从源码构建。
+本分支包含 Web 管理后台和 SQLite 持久化，**不能再使用上游镜像**。有两种安装方式：
+
+### 方式 A：GitHub 构建镜像，NAS 只拉取（推荐，无终端构建）
+
+仓库里的 `.github/workflows/docker-ghcr.yml` 会在推送到 `master` 或打 `v*` 标签时，把镜像构建并发布到 GitHub Container Registry：
+
+```
+ghcr.io/omwk/telegram_media_downloader:latest
+```
+
+第一次使用需要：
+1. 确认仓库的 Actions 已启用。
+2. 推送后进入 GitHub 仓库 → **Packages** → 找到 `telegram_media_downloader`，把包可见性改为 **Public**（ GitHub 容器镜像默认私有）。
+3. 等 Actions 跑完（绿色对勾），镜像就可以拉取了。
+
+NAS 上只需要：
+```sh
+mkdir -p downloads log sessions temp data rclone
+# 从仓库下载 config.yaml / data.yaml 并使用 docker-compose.ghcr.yml
+docker compose -f docker-compose.ghcr.yml pull
+docker compose -f docker-compose.ghcr.yml up -d
+```
+
+如果 NAS 没有终端，也可以直接在 Docker 管理界面添加容器：
+- 镜像：`ghcr.io/omwk/telegram_media_downloader:latest`
+- 端口：`5001:5001`
+- 挂载目录参考 `docker-compose.ghcr.yml`：`downloads`、`config.yaml`、`data.yaml`、`data`、`log`、`sessions`、`temp`、`rclone`
+
+升级时只需重新拉取镜像并重建容器：
+```sh
+docker compose -f docker-compose.ghcr.yml pull
+docker compose -f docker-compose.ghcr.yml down
+docker compose -f docker-compose.ghcr.yml up -d
+```
+
+### 方式 B：在机器上本地构建
 
 ```sh
 git clone https://github.com/omwk/telegram_media_downloader.git
 cd telegram_media_downloader
 
-# 准备持久化目录（必须在仓库根目录执行，确保 Dockerfile 就在当前目录）
+# 必须在仓库根目录执行，确保 Dockerfile 就在当前目录
 mkdir -p downloads log sessions temp data rclone
 
 # 按需修改配置。后台端口默认 5001，docker-compose.yml 已映射 5001:5001
 vi config.yaml
 
-# 第一次前台启动，完成 Telegram 登录（Web 登录页 http://127.0.0.1:5001）
-docker-compose run --rm telegram_media_downloader
-
-# 之后后台启动
-docker-compose up -d
-
-# 升级：拉源码后重新构建镜像（不会使用旧镜像）
-git pull
-docker-compose down
-docker-compose up -d --build
+docker compose up -d --build
 ```
 
 说明：
-- `docker-compose.yml` 使用 `build: .` 并标记镜像为 `telegram_media_downloader:local`，不会拉取 `tangyoha/telegram_media_downloader`。
-- `data/` 已挂载到容器，SQLite 数据库、配置和任务进度会在重启后保留。
+- `docker-compose.yml` 使用 `build: .` + `pull_policy: build`，只本地构建；`docker-compose.ghcr.yml` 只拉取 GHCR 镜像，不构建。
+- `data/` 已挂载，SQLite 数据库、配置和任务进度会在重启后保留。
 - 前端构建产物已随仓库提交，容器内无需 Node/npm。
-- 如果报错 `failed to read dockerfile: open Dockerfile: no such file or directory`，说明当前目录不是仓库根目录，请先 `cd telegram_media_downloader` 再执行 compose 命令。不要把 compose 文件单独复制到只有 config 的目录运行。
-- rclone 配置挂载改为项目内的 `./rclone/`，不再依赖 `$HOME` 环境变量。
+- rclone 配置挂载为项目内 `./rclone/`，不依赖 `$HOME` 环境变量。
+- 若报 `open Dockerfile: no such file or directory`，说明当前目录不是仓库根目录，请先 `cd telegram_media_downloader`。
 
 ## 升级安装
 
