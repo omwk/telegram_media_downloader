@@ -106,6 +106,12 @@ class Storage:
                     updated_at REAL
                 );
 
+                CREATE TABLE IF NOT EXISTS chat_titles (
+                    chat_id TEXT PRIMARY KEY,
+                    title TEXT DEFAULT '',
+                    updated_at REAL
+                );
+
                 CREATE INDEX IF NOT EXISTS idx_records_time
                     ON download_records(finished_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_records_status
@@ -181,6 +187,54 @@ class Storage:
                 ON download_records(chat_id, message_id)
                 """
             )
+
+    # ------------------------------------------------------------------
+    # chat titles
+    # ------------------------------------------------------------------
+    def save_chat_title(self, chat_id, title: str) -> None:
+        """Remember the display title of a chat for history/task listings."""
+        text = str(title or "").strip()
+        if not text or str(chat_id) == text:
+            return
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO chat_titles(chat_id, title, updated_at)
+                VALUES(?, ?, ?)
+                ON CONFLICT(chat_id) DO UPDATE SET
+                    title = excluded.title,
+                    updated_at = excluded.updated_at
+                """,
+                (str(chat_id), text, time.time()),
+            )
+
+    def get_chat_titles(self, chat_ids: List[Any]) -> Dict[str, str]:
+        ids = sorted({str(chat_id) for chat_id in chat_ids if chat_id is not None})
+        if not ids:
+            return {}
+        placeholders = ",".join("?" for _ in ids)
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT chat_id, title FROM chat_titles WHERE chat_id IN ({placeholders})",
+                tuple(ids),
+            ).fetchall()
+        return {row["chat_id"]: row["title"] for row in rows}
+
+    def get_chat_ids_without_title(self, limit: int = 100) -> List[str]:
+        """Chat ids referenced by records but not yet resolved to a title."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT DISTINCT r.chat_id AS chat_id
+                FROM download_records r
+                LEFT JOIN chat_titles t ON t.chat_id = r.chat_id
+                WHERE r.chat_id IS NOT NULL AND r.chat_id != ''
+                  AND (t.title IS NULL OR t.title = '')
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [row["chat_id"] for row in rows]
 
     # ------------------------------------------------------------------
     # settings
@@ -508,8 +562,11 @@ class Storage:
             clauses.append("status = ?")
             params.append(status)
         if keyword:
-            clauses.append("(file_name LIKE ? OR chat_id LIKE ?)")
-            params.extend([f"%{keyword}%", f"%{keyword}%"])
+            clauses.append(
+                "(file_name LIKE ? OR chat_id LIKE ? OR "
+                "(SELECT title FROM chat_titles WHERE chat_id = download_records.chat_id) LIKE ?)"
+            )
+            params.extend([f"%{keyword}%", f"%{keyword}%", f"%{keyword}%"])
         where = " WHERE " + " AND ".join(clauses) if clauses else ""
         params.extend([limit, offset])
         with self._connect() as conn:

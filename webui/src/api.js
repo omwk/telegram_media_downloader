@@ -29,6 +29,15 @@ export const api = {
     request(path, { method: 'POST', body: JSON.stringify(body) }),
 }
 
+// "张三（454444）/#1232" is much easier to scan than a bare chat id.
+export function chatSource(item) {
+  const chatId = item?.chat_id ?? ''
+  const messageId = item?.message_id ?? ''
+  const title = String(item?.chat_title || '').trim()
+  const chat = title && title !== String(chatId) ? `${title}（${chatId}）` : String(chatId)
+  return messageId === '' || messageId == null ? chat : `${chat}/#${messageId}`
+}
+
 export function formatBytes(value) {
   const bytes = Number(value || 0)
   if (!bytes) return '0 B'

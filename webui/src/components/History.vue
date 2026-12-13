@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-import { api, formatBytes, formatTime, statusLabel } from '../api'
+import { api, chatSource, formatBytes, formatTime, statusLabel } from '../api'
 
 const items = ref([])
 const total = ref(0)
@@ -59,7 +59,7 @@ onMounted(load)
     <div v-if="error" class="notice error">{{ error }}</div>
     <div class="card">
       <div class="toolbar">
-        <input v-model="keyword" placeholder="搜索文件名或聊天 ID" @keyup.enter="reset" />
+        <input v-model="keyword" placeholder="搜索文件名、聊天标题或 ID" @keyup.enter="reset" />
         <select v-model="statusFilter" @change="reset">
           <option value="">全部状态</option>
           <option value="success">成功</option>
@@ -94,7 +94,7 @@ onMounted(load)
               <span v-if="item.instant" class="badge instant">秒传</span>
             </td>
             <td>{{ item.file_name || '—' }}</td>
-            <td>{{ item.chat_id }} / {{ item.message_id }}</td>
+            <td>{{ chatSource(item) }}</td>
             <td>{{ formatBytes(item.down_byte || 0) }} / {{ formatBytes(item.file_size) }}</td>
             <td>{{ item.media_type || '—' }}</td>
             <td>{{ formatTime(item.finished_at) }}</td>

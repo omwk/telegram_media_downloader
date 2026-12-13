@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import shutil
 import threading
 import time
@@ -581,6 +582,48 @@ def api_config_save():
 # ----------------------------------------------------------------------
 # tasks / history
 # ----------------------------------------------------------------------
+_DATE_DIR_RE = re.compile(r"^\d{4}[-_]\d{1,2}([-_]\d{1,2})?$")
+_DRIVE_RE = re.compile(r"^[A-Za-z]:$")
+
+
+def _infer_chat_title_from_path(file_path: str) -> str:
+    """Recover the chat title from a legacy save path when it was not stored.
+
+    Default file_path_prefix puts the chat title directly before the date
+    directory, e.g. downloads/<chat title>/2026_10/file.mp4.
+    """
+    parts = [
+        part
+        for part in (file_path or "").replace("\\", "/").split("/")
+        if part and not _DRIVE_RE.match(part)
+    ]
+    for index in range(1, len(parts)):
+        if _DATE_DIR_RE.match(parts[index]):
+            candidate = parts[index - 1]
+            if candidate and not candidate.isdigit():
+                return candidate
+    return ""
+
+
+def _enrich_chat_titles(items) -> None:
+    """Attach chat_title to API rows, backfilling from legacy save paths."""
+    storage = get_storage()
+    titles = storage.get_chat_titles([item.get("chat_id") for item in items])
+    for item in items:
+        chat_id = str(item.get("chat_id") or "")
+        if not chat_id:
+            continue
+        title = titles.get(chat_id)
+        if not title:
+            title = _infer_chat_title_from_path(
+                item.get("file_path") or item.get("file_name") or ""
+            )
+            if title:
+                titles[chat_id] = title
+                storage.save_chat_title(chat_id, title)
+        item["chat_title"] = title or ""
+
+
 @_flask_app.route("/api/tasks/progress")
 @login_required
 def api_tasks_progress():
@@ -627,6 +670,7 @@ def api_tasks_progress():
             items.append(row)
 
     items.sort(key=lambda item: item.get("started_at") or 0, reverse=True)
+    _enrich_chat_titles(items)
     return jsonify(items)
 
 
@@ -645,6 +689,7 @@ def api_tasks_completed():
         rows = storage.list_records(limit, 0, status)
     else:
         rows = [row for row in storage.list_records(limit, 0) if row.get("status") in terminal]
+    _enrich_chat_titles(rows)
     return jsonify(rows)
 
 
@@ -845,9 +890,11 @@ def api_history():
     offset = max(int(request.args.get("offset", 0)), 0)
     status = request.args.get("status") or None
     keyword = request.args.get("keyword") or None
+    items = storage.list_records(limit, offset, status, keyword)
+    _enrich_chat_titles(items)
     return jsonify(
         {
-            "items": storage.list_records(limit, offset, status, keyword),
+            "items": items,
             "total": storage.count_records(status),
         }
     )

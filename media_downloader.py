@@ -513,6 +513,23 @@ async def _get_media_meta(
     return truncate_filename(file_name), truncate_filename(temp_file_name), file_format
 
 
+def _chat_display_title(message: pyrogram.types.Message, chat_id) -> str:
+    """Human-readable chat name, used by the task and history pages."""
+    chat = getattr(message, "chat", None)
+    if chat is None:
+        return ""
+    title = getattr(chat, "title", None)
+    if title:
+        return str(title)
+    first = getattr(chat, "first_name", None) or ""
+    last = getattr(chat, "last_name", None) or ""
+    full_name = f"{first} {last}".strip()
+    if full_name:
+        return full_name
+    username = getattr(chat, "username", None)
+    return str(username) if username else ""
+
+
 def _message_display_name(message: pyrogram.types.Message) -> str:
     """Best-effort display name for a queued message."""
     try:
@@ -630,6 +647,9 @@ async def add_download_task(
                     return True
 
     node.download_status[message.id] = DownloadStatus.Downloading
+    chat_title = _chat_display_title(message, node.chat_id)
+    if chat_title:
+        get_storage().save_chat_title(node.chat_id, chat_title)
     get_storage().upsert_queue(
         node.chat_id,
         message.id,
@@ -699,6 +719,9 @@ async def download_task(
     media_obj = getattr(message, media_type, None) if media_type else None
     file_unique_id = str(getattr(media_obj, "file_unique_id", "") or "")
     storage = get_storage()
+    chat_title = _chat_display_title(message, node.chat_id)
+    if chat_title:
+        storage.save_chat_title(node.chat_id, chat_title)
     storage.update_queue_status(node.chat_id, message.id, status_text)
     storage.add_record(
         {

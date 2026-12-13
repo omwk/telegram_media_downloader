@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { api, formatBytes, formatTime, statusLabel } from '../api'
+import { api, chatSource, formatBytes, formatTime, statusLabel } from '../api'
 
 const tab = ref('active')
 const items = ref([])
@@ -324,7 +324,7 @@ onUnmounted(() => clearInterval(timer))
               </span>
               <span v-if="item.instant" class="badge instant">秒传</span>
             </td>
-            <td>{{ item.chat_id }} / #{{ item.message_id }}</td>
+            <td>{{ chatSource(item) }}</td>
             <td>
               <div class="progress-cell">
                 <div class="progress-track">
@@ -400,7 +400,7 @@ onUnmounted(() => clearInterval(timer))
               <span v-if="item.instant" class="badge instant">秒传</span>
             </td>
             <td :title="item.file_name || ''">{{ displayName(item) || '—' }}</td>
-            <td>{{ item.chat_id }} / #{{ item.message_id }}</td>
+            <td>{{ chatSource(item) }}</td>
             <td>{{ formatBytes(item.down_byte || item.file_size) }}</td>
             <td>{{ item.media_type || '—' }}</td>
             <td>{{ formatTime(item.finished_at) }}</td>
