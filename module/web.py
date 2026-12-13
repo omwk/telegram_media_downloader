@@ -6,7 +6,10 @@ import logging
 import os
 import shutil
 import threading
+import time
 from urllib.parse import quote
+
+import requests
 
 from flask import (
     Flask,
@@ -300,6 +303,71 @@ def api_telegram_ping():
         return jsonify(_run_async(_telegram_ping_callback(), timeout=15))
     except Exception as exc:
         return jsonify({"ok": False, "state": "error", "error": str(exc)})
+
+
+@_flask_app.route("/api/proxy/test", methods=["POST"])
+@login_required
+def api_proxy_test():
+    """Test the submitted proxy config against CN/global IP echo services."""
+    body = request.get_json(silent=True) or {}
+    proxy = body.get("proxy") or {}
+    scheme = str(proxy.get("scheme") or "socks5").strip().lower()
+    hostname = str(proxy.get("hostname") or "").strip()
+    port = proxy.get("port")
+    username = str(proxy.get("username") or "").strip()
+    password = str(proxy.get("password") or "").strip()
+
+    proxy_url = ""
+    if hostname and port:
+        auth = ""
+        if username:
+            auth = f"{quote(username, safe='')}:{quote(password, safe='')}@"
+        proxy_url = f"{scheme}://{auth}{hostname}:{int(port)}"
+
+    targets = {
+        "cn": "https://myip.ipip.net/json",
+        "global": "https://ipinfo.io/json",
+    }
+    results = {}
+    for mode in ("direct", "proxy"):
+        proxies = {"http": proxy_url, "https": proxy_url} if proxy_url else {}
+        if mode == "direct":
+            proxies = {"http": None, "https": None}
+        for region, url in targets.items():
+            key = f"{mode}_{region}"
+            started = time.perf_counter()
+            if mode == "proxy" and not proxy_url:
+                results[key] = {
+                    "ok": False,
+                    "latency_ms": 0,
+                    "error": "代理地址或端口未填写",
+                }
+                continue
+            try:
+                response = requests.get(url, proxies=proxies, timeout=12)
+                response.raise_for_status()
+                payload = response.json()
+                if region == "cn":
+                    data = payload.get("data") or {}
+                    ip = data.get("ip") or ""
+                    location = " ".join(str(x) for x in (data.get("location") or []) if x)
+                else:
+                    ip = payload.get("ip") or ""
+                    location = payload.get("country") or ""
+                results[key] = {
+                    "ok": True,
+                    "latency_ms": int(round((time.perf_counter() - started) * 1000)),
+                    "ip": ip,
+                    "location": location,
+                }
+            except Exception as exc:
+                results[key] = {
+                    "ok": False,
+                    "latency_ms": int(round((time.perf_counter() - started) * 1000)),
+                    "error": str(exc) or type(exc).__name__,
+                }
+
+    return jsonify({"ok": True, "proxy_url": proxy_url or None, "results": results})
 
 
 @_flask_app.route("/api/auth/phone/send", methods=["POST"])

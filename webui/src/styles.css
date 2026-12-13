@@ -102,6 +102,13 @@ a { color: var(--primary); text-decoration: none; }
 button.badge { border: 0; font-family: inherit; cursor: pointer; }
 button.badge:disabled { cursor: wait; opacity: 0.75; }
 .ping-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.proxy-test-bar { display: flex; align-items: center; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+.proxy-test-hint { color: var(--muted); font-size: 12px; }
+.proxy-results { display: grid; gap: 8px; margin-top: 14px; }
+.proxy-result { display: flex; gap: 10px; align-items: baseline; padding: 9px 12px; border-radius: 9px; font-size: 12px; background: var(--surface-alt); }
+.proxy-result.ok { background: var(--success-soft); color: var(--success); }
+.proxy-result.bad { background: var(--danger-soft); color: var(--danger); }
+.proxy-result-name { font-weight: 600; min-width: 72px; }
 
 .btn {
   border: 1px solid var(--border);

@@ -36,6 +36,9 @@ const instantMinMb = ref(8)
 const error = ref('')
 const notice = ref('')
 const busy = ref(false)
+const proxyBusy = ref(false)
+const proxyResult = ref(null)
+const proxyError = ref('')
 
 const allMediaTypes = [
   'audio', 'photo', 'video', 'document', 'voice', 'video_note', 'animation',
@@ -51,6 +54,33 @@ function splitList(value) {
 function formatText(value) {
   if (Array.isArray(value)) return value.join(', ')
   return value ? String(value) : 'all'
+}
+
+const proxyRowLabels = {
+  direct_cn: '国内直连',
+  direct_global: '国外直连',
+  proxy_cn: '国内代理',
+  proxy_global: '国外代理',
+}
+
+function proxyLabel(key) {
+  return proxyRowLabels[key] || key
+}
+
+async function testProxy() {
+  if (proxyBusy.value) return
+  proxyBusy.value = true
+  proxyError.value = ''
+  proxyResult.value = null
+  try {
+    const proxy = { ...(config.value.proxy || {}) }
+    proxy.port = Number(proxy.port || 0)
+    proxyResult.value = await api.post('/api/proxy/test', { proxy })
+  } catch (e) {
+    proxyError.value = e.message
+  } finally {
+    proxyBusy.value = false
+  }
 }
 
 async function load() {
@@ -480,6 +510,32 @@ onMounted(load)
         <div class="field">
           <label>密码（可选） <Help tip="代理需要认证时填写。" /></label>
           <input v-model="config.proxy.password" type="password" />
+        </div>
+      </div>
+      <div class="proxy-test-bar">
+        <button class="btn primary" :disabled="proxyBusy" @click="testProxy">
+          {{ proxyBusy ? '测试中...' : '测试代理连通性' }}
+        </button>
+        <span class="proxy-test-hint">
+          使用上方当前填写的代理测试，不会保存配置。国内检测 myip.ipip.net，国外检测 ipinfo.io。
+        </span>
+      </div>
+      <div v-if="proxyError" class="notice error">{{ proxyError }}</div>
+      <div v-if="proxyResult" class="proxy-results">
+        <div
+          v-for="(item, key) in proxyResult.results"
+          :key="key"
+          class="proxy-result"
+          :class="item.ok ? 'ok' : 'bad'"
+        >
+          <span class="proxy-result-name">{{ proxyLabel(key) }}</span>
+          <span v-if="item.ok">
+            IP {{ item.ip || '—' }}<span v-if="item.location"> · {{ item.location }}</span>
+            · {{ item.latency_ms }} ms
+          </span>
+          <span v-else>
+            失败 · {{ item.error || '未知错误' }} · {{ item.latency_ms }} ms
+          </span>
         </div>
       </div>
     </div>
