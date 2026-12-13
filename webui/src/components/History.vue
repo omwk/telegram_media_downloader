@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { api, chatSource, formatBytes, formatTime, statusLabel } from '../api'
 
 const items = ref([])
@@ -19,7 +19,10 @@ const statusClass = {
   cancelled: 'neutral',
 }
 
+let loading = false
 async function load() {
+  if (loading) return
+  loading = true
   error.value = ''
   try {
     const params = new URLSearchParams({
@@ -33,6 +36,8 @@ async function load() {
     total.value = data.total
   } catch (e) {
     error.value = e.message
+  } finally {
+    loading = false
   }
 }
 
@@ -51,7 +56,16 @@ function reset() {
   load()
 }
 
-onMounted(load)
+// History rows used to be fetched only once when the tab was opened, so new
+// downloads did not appear until a manual refresh. Poll while visible.
+let timer = null
+onMounted(() => {
+  load()
+  timer = setInterval(() => {
+    if (!document.hidden) load()
+  }, 3000)
+})
+onUnmounted(() => clearInterval(timer))
 </script>
 
 <template>

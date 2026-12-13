@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { api } from './api'
 import AdminLogin from './components/AdminLogin.vue'
 import Dashboard from './components/Dashboard.vue'
@@ -118,9 +118,18 @@ async function restartApp() {
   }
 }
 
+// The dashboard is fed by status, which used to be fetched only once on
+// mount. Keep it live so completed downloads update the counters without a
+// manual page refresh. Skip polling while the tab is in the background.
+let statusTimer = null
 onMounted(() => {
-  if (!isLoginPage) refreshStatus()
+  if (isLoginPage) return
+  refreshStatus()
+  statusTimer = setInterval(() => {
+    if (!document.hidden) refreshStatus()
+  }, 2000)
 })
+onUnmounted(() => clearInterval(statusTimer))
 </script>
 
 <template>
