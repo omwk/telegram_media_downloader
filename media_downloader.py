@@ -854,7 +854,23 @@ async def download_media(
     task_start_time: float = time.time()
     media_size = 0
     _media = None
-    message = await fetch_message(client, message)
+    # Refresh the message to get full media metadata. This call must stay
+    # inside a guarded path: on a just-restarted client the peer may not be
+    # cached yet (PEER_ID_INVALID), and an uncaught error here used to leave
+    # the task stuck in "downloading" forever with no error shown.
+    logger.debug(f"download_media {node.chat_id}/{message.id}: fetching fresh message")
+    try:
+        refreshed = await fetch_message(client, message)
+        if refreshed and not getattr(refreshed, "empty", False):
+            message = refreshed
+    except Exception as exc:
+        # The message handed to us is already a real one (e.g. recovered from
+        # the queue); keep using it when the refresh fails.
+        logger.debug(
+            f"download_media {node.chat_id}/{message.id}: message refresh failed "
+            f"({exc}); using queued message as-is"
+        )
+    logger.debug(f"download_media {node.chat_id}/{message.id}: media={getattr(message, 'media', None)}")
     try:
         for _type in media_types:
             _media = getattr(message, _type, None)
@@ -1017,7 +1033,11 @@ async def worker(client: pyrogram.client.Client):
                 # there too. Otherwise a worker that already picked the task up is
                 # still rendered as "queued".
                 storage.set_progress_status(node.chat_id, message.id, "downloading")
-                logger.info(f"Start download task {node.chat_id}/{message.id}")
+                logger.info(
+                    f"Start download task {node.chat_id}/{message.id} "
+                    f"client={'node' if node.client else 'main'} "
+                    f"msg_chat={getattr(getattr(message, 'chat', None), 'id', None)}"
+                )
 
                 if node.is_stop_transmission:
                     continue
