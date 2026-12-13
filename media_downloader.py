@@ -1112,6 +1112,55 @@ async def download_all_chat(client: pyrogram.Client):
             value.need_check = True
 
 
+async def _fetch_resume_message(chat_id, message_id, client, bot_client, via_bot):
+    """Fetch one message while recovering a queued task.
+
+    A just-restarted Pyrogram client often has no access_hash for the channel in
+    its local peer cache, so get_messages() fails with PEER_ID_INVALID. Calling
+    get_chat() first forces Pyrogram to resolve and cache the peer. The user and
+    bot clients can also have different channel memberships, so every available
+    client is tried (an exception on one must not prevent trying the others).
+
+    Returns (message, fetched_by_bot); message is None when all clients fail.
+    """
+    candidates = []
+    primary = bot_client if via_bot else client
+    if primary is not None:
+        candidates.append((primary, bool(via_bot)))
+    fallback = client if via_bot else bot_client
+    if fallback is not None and fallback is not primary:
+        candidates.append((fallback, not bool(via_bot)))
+
+    last_error = None
+    for attempt in range(2):
+        for current, by_bot in candidates:
+            try:
+                # Warm the peer cache; failure here is non-fatal because the
+                # get_messages() call below is the authoritative check.
+                try:
+                    await current.get_chat(chat_id)
+                except Exception:
+                    pass
+                msg = await current.get_messages(chat_id, message_id)
+                if msg and not getattr(msg, "empty", False):
+                    return msg, by_bot
+            except Exception as exc:
+                last_error = exc
+                logger.debug(
+                    f"Resume fetch {chat_id}/{message_id} via "
+                    f"{'bot' if by_bot else 'user'} client failed: {exc}"
+                )
+        if attempt == 0:
+            # A freshly started client may need a moment to resolve peers.
+            await asyncio.sleep(1.5)
+
+    if last_error is not None:
+        logger.debug(
+            f"Could not fetch message {chat_id}/{message_id} from any client: {last_error}"
+        )
+    return None, via_bot
+
+
 async def _resume_queue_row(row, client: pyrogram.Client) -> bool:
     """Rebuild and enqueue one persisted queue row. Returns True on success."""
     storage = get_storage()
@@ -1129,31 +1178,13 @@ async def _resume_queue_row(row, client: pyrogram.Client) -> bool:
             and str(data.get("chat_id")) == str(data.get("from_user_id"))
         )
         via_bot = via_bot and bot_client is not None
-        fetch_client = bot_client if via_bot else client
-        if via_bot:
-            # Ensure the worker downloads with the bot client too.
-            node.client = bot_client
-        message = None
-        for attempt in range(3):
-            message = await fetch_client.get_messages(row["chat_id"], row["message_id"])
-            if (not message or getattr(message, "empty", False)) and bot_client is not None:
-                # Fall back to the other client: link-based bot tasks live in a
-                # channel/group the user account can read, not the bot chat.
-                fallback = client if via_bot else bot_client
-                try:
-                    alt = await fallback.get_messages(row["chat_id"], row["message_id"])
-                    if alt and not getattr(alt, "empty", False):
-                        message = alt
-                        if not via_bot and node.bot is not None:
-                            node.client = None
-                except Exception:
-                    pass
-            if message and not getattr(message, "empty", False):
-                break
-            if attempt < 2:
-                # Telegram can briefly return an empty message while the bot
-                # client is still warming up after a restart.
-                await asyncio.sleep(1.5)
+        message, fetched_by_bot = await _fetch_resume_message(
+            row["chat_id"], row["message_id"], client, bot_client, via_bot
+        )
+        # Download with the same client that could actually read the message.
+        # A PEER_ID_INVALID on the primary client must not leave node.client
+        # pinned to a client that cannot access this channel.
+        node.client = bot_client if fetched_by_bot else None
 
         if not message or getattr(message, "empty", False):
             logger.warning(
