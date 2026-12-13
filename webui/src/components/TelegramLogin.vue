@@ -10,6 +10,7 @@ const authorized = ref(false)
 const userInfo = ref(null)
 const invalidReason = ref('')
 const qrUrl = ref('')
+const qrLoginUrl = ref('')
 const qrWebUrl = ref('')
 const qrStatus = ref('')
 const phone = ref('')
@@ -49,11 +50,14 @@ async function startQr() {
   busy.value = true
   try {
     const data = await api.post('/api/auth/qr/start')
-    qrUrl.value = await QRCode.toDataURL(data.web_url, {
-      width: 220,
-      margin: 1,
-      color: { dark: '#172033', light: '#ffffff' },
+    // Telegram's scanner only recognises the tg://login deep link, not the
+    // https://t.me/login/... fallback URL.
+    qrUrl.value = await QRCode.toDataURL(data.url, {
+      width: 260,
+      margin: 2,
+      color: { dark: '#000000', light: '#ffffff' },
     })
+    qrLoginUrl.value = data.url
     qrWebUrl.value = data.web_url
     qrStatus.value = '等待手机 Telegram 扫码...'
     stopPolling()
@@ -78,12 +82,14 @@ async function pollQr() {
       stopPolling()
       qrStatus.value = ''
       error.value = data.message || '二维码已失效'
-    } else if (data.url && data.web_url !== qrWebUrl.value) {
+    } else if (data.url && data.url !== qrLoginUrl.value) {
+      // Token rotated: regenerate from the tg:// deep link again.
+      qrLoginUrl.value = data.url
       qrWebUrl.value = data.web_url
-      qrUrl.value = await QRCode.toDataURL(data.web_url, {
-        width: 220,
-        margin: 1,
-        color: { dark: '#172033', light: '#ffffff' },
+      qrUrl.value = await QRCode.toDataURL(data.url, {
+        width: 260,
+        margin: 2,
+        color: { dark: '#000000', light: '#ffffff' },
       })
       qrStatus.value = '二维码已刷新，请重新扫码'
     }

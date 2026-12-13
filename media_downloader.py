@@ -1383,6 +1383,14 @@ if __name__ == "__main__":
             main()
 
             if app.pending_logout:
+                # Close the login client first: it still holds the temporary
+                # session file open, so on Windows the file cannot be removed
+                # or renamed while that handle exists.
+                try:
+                    if auth_service is not None:
+                        app.loop.run_until_complete(auth_service.close())
+                except Exception as exc:
+                    logger.warning(f"Could not close auth client on logout: {exc}")
                 AuthService.clear_session_files(app)
                 app.pending_logout = False
 
