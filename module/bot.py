@@ -24,6 +24,7 @@ from module.app import (
     UploadStatus,
 )
 from module.filter import Filter
+from module.storage import get_storage
 from module.get_chat_history_v2 import get_chat_history_v2
 from module.language import Language, _t
 from module.pyrogram_extension import (
@@ -41,6 +42,11 @@ from utils.format import replace_date_time, validate_title
 from utils.meta_data import MetaData
 
 # pylint: disable = C0301, R0902
+
+# A bare channel/group link has no explicit range. Cap it so a large channel
+# cannot enqueue thousands of tasks by accident. /download link N M remains
+# available for larger ranges.
+BARE_LINK_DOWNLOAD_LIMIT = 200
 
 
 class DownloadBot:
@@ -71,9 +77,25 @@ class DownloadBot:
         self.task_id: int = 0
         self.reply_task = None
 
+    def load_task_id(self) -> None:
+        """Continue task ids across restarts."""
+        try:
+            storage = get_storage()
+            saved = storage.get_setting("bot_task_id", None)
+            if saved is None:
+                saved = storage.get_max_task_id()
+            self.task_id = max(0, int(saved or 0))
+        except Exception as exc:
+            logger.warning(f"Could not load persisted task id: {exc}")
+            self.task_id = 0
+
     def gen_task_id(self) -> int:
-        """Gen task id"""
+        """Gen task id, persisted so restarts never reuse old ids."""
         self.task_id += 1
+        try:
+            get_storage().set_setting("bot_task_id", self.task_id)
+        except Exception as exc:
+            logger.warning(f"Could not persist task id {self.task_id}: {exc}")
         return self.task_id
 
     def add_task_node(self, node: TaskNode):
@@ -130,7 +152,7 @@ class DownloadBot:
         """Update config from str."""
         self.config["download_filter"] = self.download_filter
 
-        with open("d", "w", encoding="utf-8") as yaml_file:
+        with open(self.config_path, "w", encoding="utf-8") as yaml_file:
             self._yaml.dump(self.config, yaml_file)
 
     async def start(
@@ -183,6 +205,7 @@ class DownloadBot:
         ]
 
         self.app = app
+        self.load_task_id()
         self.client = client
         self.add_download_task = add_download_task
         self.download_chat_task = download_chat_task
@@ -879,6 +902,8 @@ async def download_from_link(client: pyrogram.Client, message: pyrogram.types.Me
     msg = (
         f"1. {_t('Directly download a single message')}\n"
         "<i>https://t.me/12000000/1</i>\n\n"
+        "2. Download all media in a channel/group (link without message id)\n"
+        "<i>https://t.me/channel_name</i>\n\n"
     )
 
     text = message.text.split()
@@ -891,7 +916,10 @@ async def download_from_link(client: pyrogram.Client, message: pyrogram.types.Me
 
     entity = None
     if chat_id:
-        entity = await _bot.client.get_chat(chat_id)
+        try:
+            entity = await _bot.client.get_chat(chat_id)
+        except Exception:
+            entity = None
     if entity:
         if message_id:
             download_message = await retry(
@@ -900,15 +928,46 @@ async def download_from_link(client: pyrogram.Client, message: pyrogram.types.Me
             if download_message:
                 await direct_download(_bot, entity.id, message, download_message)
             else:
-                client.send_message(
+                await client.send_message(
                     message.from_user.id,
                     f"{_t('From')} {entity.title} {_t('download')} {message_id} {_t('error')}!",
                     reply_to_message_id=message.id,
                 )
+        else:
+            await _start_chat_download_from_link(client, message, entity)
         return
 
     await client.send_message(
         message.from_user.id, msg, parse_mode=pyrogram.enums.ParseMode.HTML
+    )
+
+
+async def _start_chat_download_from_link(client, message, entity):
+    """Batch-download recent media from a bare channel/group link."""
+    title = getattr(entity, "title", None) or getattr(entity, "first_name", None) or str(entity.id)
+    reply_message = (
+        f"从 {title} 批量下载最近 {BARE_LINK_DOWNLOAD_LIMIT} 条消息中的媒体"
+        "（只下载配置允许的类型）"
+    )
+    last_reply_message = await client.send_message(
+        message.from_user.id, reply_message, reply_to_message_id=message.id
+    )
+    chat_download_config = ChatDownloadConfig()
+    chat_download_config.last_read_message_id = 0
+    node = TaskNode(
+        chat_id=entity.id,
+        from_user_id=message.from_user.id,
+        reply_message_id=last_reply_message.id,
+        replay_message=reply_message,
+        limit=BARE_LINK_DOWNLOAD_LIMIT,
+        start_offset_id=0,
+        end_offset_id=0,
+        bot=_bot.bot,
+        task_id=_bot.gen_task_id(),
+    )
+    _bot.add_task_node(node)
+    _bot.app.loop.create_task(
+        _bot.download_chat_task(_bot.client, chat_download_config, node)
     )
 
 
@@ -965,9 +1024,17 @@ async def download_from_bot(client: pyrogram.Client, message: pyrogram.types.Mes
             )
             return
     try:
+        entity = None
         chat_id, _, _ = await parse_link(_bot.client, url)
         if chat_id:
             entity = await _bot.client.get_chat(chat_id)
+        if not entity:
+            await client.send_message(
+                message.from_user.id,
+                f"{_t('Invalid chat link')}: {url}",
+                reply_to_message_id=message.id,
+            )
+            return
         if entity:
             chat_title = entity.title
             reply_message = f"from {chat_title} "

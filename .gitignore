@@ -18,6 +18,7 @@ env/
 build/
 develop-eggs/
 dist/
+!module/static/dist/
 downloads/
 eggs/
 .eggs/
@@ -68,5 +69,7 @@ log/
 temp/
 config.yaml
 data.yaml
+data/
+webui/node_modules/
 *.scss
 *.css.map

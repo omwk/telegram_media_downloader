@@ -16,6 +16,7 @@ from ruamel import yaml
 from module.cloud_drive import CloudDrive, CloudDriveConfig
 from module.filter import Filter
 from module.language import Language, set_language
+from module.storage import get_storage
 from utils.format import replace_date_time, validate_title
 from utils.meta_data import MetaData
 
@@ -156,6 +157,8 @@ class TaskNode:
         self.skip_download_task = 0
         self.last_reply_time = time.time()
         self.last_edit_msg: str = ""
+        self.last_error: str = ""
+        self.is_instant: bool = False
         self.total_download_byte = 0
         self.forward_msg_detail_str: str = ""
         self.upload_user = None
@@ -167,6 +170,7 @@ class TaskNode:
         self.client = None
         self.upload_success_count: int = 0
         self.is_stop_transmission = False
+        self.is_paused = False
         self.media_group_ids: dict = {}
         self.media_group_ids_lock: Lock = Lock()
         self.download_status: dict = {}
@@ -330,6 +334,8 @@ def get_config(config, key, default=None, val_type=str, verbose=True):
          the `default` value is returned.
     """
     val = config.get(key, default)
+    if val_type is yaml.comments.CommentedSeq and isinstance(val, list):
+        return val
     if isinstance(val, val_type):
         return val
 
@@ -383,6 +389,8 @@ class Application:
         self.file_formats: dict = {}
         self.proxy: dict = {}
         self.restart_program = False
+        self.pending_restart = False
+        self.pending_logout = False
         self.config: dict = {}
         self.app_data: dict = {}
         self.file_path_prefix: List[str] = ["chat_title", "media_datetime"]
@@ -410,6 +418,10 @@ class Application:
         self.date_format: str = "%Y_%m"
         self.drop_no_audio_video: bool = False
         self.enable_download_txt: bool = False
+        self.enable_instant_download: bool = True
+        # Files smaller than this skip the prefix-fingerprint scan because
+        # fetching the Telegram prefix would be almost a full download anyway.
+        self.min_instant_size: int = 8 * 1024 * 1024
         self.filter_advertisement_list: yaml.comments.CommentedSeq = (
             yaml.comments.CommentedSeq([])
         )
@@ -550,6 +562,13 @@ class Application:
 
         self.enable_download_txt = get_config(
             _config, "enable_download_txt", self.enable_download_txt, bool
+        )
+
+        self.enable_instant_download = get_config(
+            _config, "enable_instant_download", self.enable_instant_download, bool
+        )
+        self.min_instant_size = get_config(
+            _config, "min_instant_size", self.min_instant_size, int
         )
 
         self.filter_advertisement_list = get_config(
@@ -896,6 +915,10 @@ class Application:
         self.config["replace_advertisement_list"] = self.replace_advertisement_list
         self.config["group_add_advertisement"] = self.group_add_advertisement
 
+        storage = get_storage()
+        storage.save_config(self.config)
+        storage.save_app_data(self.app_data)
+
         if immediate:
             with open(self.config_file, "w", encoding="utf-8") as yaml_file:
                 _yaml.dump(self.config, yaml_file)
@@ -910,16 +933,32 @@ class Application:
         set_language(language)
 
     def load_config(self):
-        """Load user config"""
-        with open(
-            os.path.join(os.path.abspath("."), self.config_file), encoding="utf-8"
-        ) as f:
-            config = _yaml.load(f.read())
-            if config:
-                self.config = config
-                self.assign_config(self.config)
+        """Load user config.
 
-        if os.path.exists(os.path.join(os.path.abspath("."), self.app_data_file)):
+        SQLite is the source of truth once a config has been saved from the web
+        admin. config.yaml is still used for the very first boot and as a
+        human-readable backup.
+        """
+        storage = get_storage()
+        stored_config = storage.get_config()
+
+        if stored_config:
+            self.config = stored_config
+        else:
+            with open(
+                os.path.join(os.path.abspath("."), self.config_file), encoding="utf-8"
+            ) as f:
+                config = _yaml.load(f.read())
+                if config:
+                    self.config = config
+                    storage.save_config(self.config)
+
+        self.assign_config(self.config)
+
+        stored_app_data = storage.get_app_data()
+        if stored_app_data:
+            self.app_data = stored_app_data
+        elif os.path.exists(os.path.join(os.path.abspath("."), self.app_data_file)):
             with open(
                 os.path.join(os.path.abspath("."), self.app_data_file),
                 encoding="utf-8",
@@ -927,7 +966,9 @@ class Application:
                 app_data = _yaml.load(f.read())
                 if app_data:
                     self.app_data = app_data
-                    self.assign_app_data(self.app_data)
+                    storage.save_app_data(self.app_data)
+
+        self.assign_app_data(self.app_data)
 
     def pre_run(self):
         """before run application do"""

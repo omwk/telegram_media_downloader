@@ -6,6 +6,8 @@ from enum import Enum
 from pyrogram import Client
 
 from module.app import TaskNode
+from module.storage import get_storage
+from module import task_registry
 
 
 class DownloadState(Enum):
@@ -19,6 +21,7 @@ _download_result: dict = {}
 _total_download_speed: int = 0
 _total_download_size: int = 0
 _last_download_time: float = time.time()
+_last_db_write: float = 0.0
 _download_state: DownloadState = DownloadState.Downloading
 
 
@@ -65,6 +68,11 @@ async def update_download_status(
 
     chat_id = node.chat_id
 
+    # Per-task pause: wait here instead of dropping the current transmission so
+    # the partial .temp file stays intact and downloading resumes in place.
+    while task_registry.is_paused(chat_id, message_id) and not node.is_stop_transmission:
+        await asyncio.sleep(0.5)
+
     while get_download_state() == DownloadState.StopDownload:
         if node.is_stop_transmission:
             client.stop_transmission()
@@ -99,18 +107,32 @@ async def update_download_status(
             "each_second_total_download"
         ] = each_second_total_download
     else:
-        each_second_total_download = down_byte
+        previous = get_storage().get_progress_item(chat_id, message_id) or {}
+        previous_byte = int(previous.get("down_byte", 0) or 0)
+        resumed = (
+            previous.get("status") in ("interrupted", "queued", "downloading")
+            and 0 < previous_byte <= down_byte
+        )
+        if resumed:
+            # The first progress callback of a resumed download already reports
+            # the full offset. Count only the new bytes so speed does not spike.
+            each_second_total_download = 0
+            download_speed = 0
+            _total_download_size += down_byte - previous_byte
+        else:
+            each_second_total_download = down_byte
+            download_speed = down_byte / max(cur_time - start_time, 0.001)
+            _total_download_size += down_byte
         _download_result[chat_id][message_id] = {
             "down_byte": down_byte,
             "total_size": total_size,
             "file_name": file_name,
             "start_time": start_time,
             "end_time": cur_time,
-            "download_speed": down_byte / (cur_time - start_time),
+            "download_speed": download_speed,
             "each_second_total_download": each_second_total_download,
             "task_id": node.task_id,
         }
-        _total_download_size += down_byte
 
     if cur_time - _last_download_time >= 1.0:
         # update speed
@@ -120,3 +142,23 @@ async def update_download_status(
         _total_download_speed = max(_total_download_speed, 0)
         _total_download_size = 0
         _last_download_time = cur_time
+
+    # Persist at most once per second to avoid flooding SQLite.
+    global _last_db_write
+    if cur_time - _last_db_write >= 1.0:
+        _last_db_write = cur_time
+        get_storage().upsert_progress(
+            {
+                "chat_id": chat_id,
+                "message_id": message_id,
+                "file_name": file_name,
+                "down_byte": down_byte,
+                "total_size": total_size,
+                "download_speed": _download_result[chat_id][message_id][
+                    "download_speed"
+                ],
+                "status": "downloading",
+                "task_id": node.task_id,
+                "started_at": start_time,
+            }
+        )
