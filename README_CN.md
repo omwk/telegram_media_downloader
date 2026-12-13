@@ -100,10 +100,10 @@ pip3 install -r requirements.txt
 git clone https://github.com/omwk/telegram_media_downloader.git
 cd telegram_media_downloader
 
-# 准备持久化目录
-mkdir -p downloads log sessions temp data
+# 准备持久化目录（必须在仓库根目录执行，确保 Dockerfile 就在当前目录）
+mkdir -p downloads log sessions temp data rclone
 
-# 按需修改配置。后台端口默认 5001，docker-compose.yaml 已映射 5001:5001
+# 按需修改配置。后台端口默认 5001，docker-compose.yml 已映射 5001:5001
 vi config.yaml
 
 # 第一次前台启动，完成 Telegram 登录（Web 登录页 http://127.0.0.1:5001）
@@ -119,9 +119,11 @@ docker-compose up -d --build
 ```
 
 说明：
-- `docker-compose.yaml` 使用 `build: .` 并标记镜像为 `telegram_media_downloader:local`，不会拉取 `tangyoha/telegram_media_downloader`。
+- `docker-compose.yml` 使用 `build: .` 并标记镜像为 `telegram_media_downloader:local`，不会拉取 `tangyoha/telegram_media_downloader`。
 - `data/` 已挂载到容器，SQLite 数据库、配置和任务进度会在重启后保留。
 - 前端构建产物已随仓库提交，容器内无需 Node/npm。
+- 如果报错 `failed to read dockerfile: open Dockerfile: no such file or directory`，说明当前目录不是仓库根目录，请先 `cd telegram_media_downloader` 再执行 compose 命令。不要把 compose 文件单独复制到只有 config 的目录运行。
+- rclone 配置挂载改为项目内的 `./rclone/`，不再依赖 `$HOME` 环境变量。
 
 ## 升级安装
 

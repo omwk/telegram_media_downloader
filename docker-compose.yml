@@ -1,13 +1,11 @@
-version: "3.3"
-
 services:
   telegram_media_downloader:
-    # Always build from the local source tree. Do not pull the upstream image:
-    # this fork contains the web UI and persistence changes.
+    # Build from the local source tree. Never pull the upstream image.
     build:
       context: .
       dockerfile: Dockerfile
     image: telegram_media_downloader:local
+    pull_policy: build
     ports:
       # Web admin port. Change both sides if you set web_port differently.
       - "5001:5001"
@@ -15,18 +13,17 @@ services:
     #  - http_proxy=http://192.168.101.30:10811
     #  - https_proxy=http://192.168.101.30:10811
     volumes:
-      # Here is what you need to edit
+      # Edit these for your environment
       - "./downloads/:/app/downloads/"
+      # rclone config: keep it inside the project directory, no $HOME needed
+      - "./rclone/:/root/.config/rclone/"
 
-      # Rclone
-      - "$HOME/.config/rclone/:$HOME/.config/rclone/"
-
-      # The following is what you don't need to edit
+      # Do not edit the following
       - "./config.yaml:/app/config.yaml"
       - "./data.yaml:/app/data.yaml"
-      # SQLite database (settings, tasks, progress, file index)
+      # SQLite database, settings, tasks and progress
       - "./data/:/app/data/"
       - "./log/:/app/log/"
       - "./sessions/:/app/sessions"
       - "./temp/:/app/temp"
-    restart: "unless-stopped"
+    restart: unless-stopped
