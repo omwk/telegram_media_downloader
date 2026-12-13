@@ -21,6 +21,26 @@ from utils.format import replace_date_time, validate_title
 from utils.meta_data import MetaData
 
 _yaml = yaml.YAML()
+
+_PLACEHOLDER_VALUES = {
+    "",
+    "none",
+    "null",
+    "changeme",
+    "your_api_id",
+    "your_api_hash",
+    "your_bot_token",
+    "telegram_chat_id",
+}
+
+
+def _clean_required_text(value) -> str:
+    """Treat repository template placeholders as "not configured"."""
+    text = str(value or "").strip()
+    if text.lower() in _PLACEHOLDER_VALUES:
+        return ""
+    return text
+
 # pylint: disable = R0902
 
 
@@ -456,9 +476,9 @@ class Application:
         if _config.get("save_path") is not None:
             self.save_path = _config["save_path"]
 
-        self.api_id = _config["api_id"]
-        self.api_hash = _config["api_hash"]
-        self.bot_token = _config.get("bot_token", "")
+        self.api_id = _clean_required_text(_config.get("api_id"))
+        self.api_hash = _clean_required_text(_config.get("api_hash"))
+        self.bot_token = _clean_required_text(_config.get("bot_token"))
 
         self.media_types = _config["media_types"]
         self.file_formats = _config["file_formats"]
@@ -662,6 +682,10 @@ class Application:
             )
 
         return True
+
+    def has_api_config(self) -> bool:
+        """Whether the API credentials needed to start a Telegram client exist."""
+        return bool(self.api_id and self.api_hash)
 
     def assign_app_data(self, app_data: dict) -> bool:
         """Assign config from str.

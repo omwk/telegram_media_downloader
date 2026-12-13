@@ -253,6 +253,9 @@ onMounted(load)
   <div>
     <div v-if="error" class="notice error">{{ error }}</div>
     <div v-if="notice" class="notice success">{{ notice }}</div>
+    <div v-if="!config.api_id || !config.api_hash" class="notice warn">
+      当前 Telegram API ID / Hash 尚未配置。程序已停留在管理后台等待配置，填写并保存后会自动重启下载器。
+    </div>
 
     <div class="card">
       <h3>Telegram 与后台</h3>

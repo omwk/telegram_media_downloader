@@ -485,6 +485,12 @@ def api_config_get():
             "after_upload_file_delete": _app.cloud_drive_config.after_upload_file_delete,
         },
     )
+    # Show effective runtime values. Template placeholders are normalised to
+    # empty strings by Application.assign_config(), so the admin page never
+    # asks the user to edit literal "your_api_id" again.
+    data["api_id"] = _app.api_id
+    data["api_hash"] = _app.api_hash
+    data["bot_token"] = _app.bot_token
     return jsonify(data)
 
 

@@ -1298,6 +1298,12 @@ async def stop_server(client: pyrogram.Client):
     await client.stop()
 
 
+async def wait_for_api_config():
+    """Keep the web admin alive until API credentials are submitted."""
+    while app.is_running and not app.has_api_config():
+        await asyncio.sleep(2)
+
+
 async def telegram_ping():
     """
     Run a real Telegram round trip for the admin UI latency check.
@@ -1378,9 +1384,28 @@ def main():
             break
     app.load_config()
     tasks = []
+    client = None
+    app.pre_run()
+
+    if not app.has_api_config():
+        # A fresh deployment from the GitHub template still contains
+        # your_api_id / your_api_hash. Starting a Pyrogram client here would
+        # crash before the admin page is reachable, so keep the web UI up and
+        # wait for the credentials to be submitted there.
+        auth_service = AuthService(app)
+        init_web(app, auth_service, resume_task_by_id, telegram_ping)
+        logger.warning(
+            "Telegram API ID/Hash is not configured. Open the web admin to fill it in: "
+            f"http://127.0.0.1:{app.web_port}"
+        )
+        app.loop.run_until_complete(wait_for_api_config())
+        if app.has_api_config():
+            logger.info("Telegram API configuration received; restarting downloader...")
+            app.pending_restart = True
+        return
+
     client = _create_client()
     try:
-        app.pre_run()
         # Keep queued/downloading rows for resume, drop terminal rows from
         # previous runs so the queue table does not grow without bound.
         get_storage().clear_finished_queue()
@@ -1423,13 +1448,13 @@ def main():
         app.is_running = False
         if app.bot_token:
             app.loop.run_until_complete(stop_download_bot())
-        if app.pending_logout and client.is_connected:
+        if client is not None and app.pending_logout and client.is_connected:
             try:
                 app.loop.run_until_complete(client.log_out())
                 logger.info("Telegram session logged out on server")
             except Exception as exc:
                 logger.warning(f"Telegram server logout failed: {exc}")
-        if client.is_connected:
+        if client is not None and client.is_connected:
             app.loop.run_until_complete(stop_server(client))
         for task in tasks:
             task.cancel()
