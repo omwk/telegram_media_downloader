@@ -322,12 +322,29 @@ def api_proxy_test():
         auth = ""
         if username:
             auth = f"{quote(username, safe='')}:{quote(password, safe='')}@"
-        proxy_url = f"{scheme}://{auth}{hostname}:{int(port)}"
+        # For HTTP probes, resolve DNS through the proxy too. socks5h/socks4a
+        # avoid DNS leaks and make blocked-domain detection meaningful.
+        proxy_scheme = {
+            "socks5": "socks5h",
+            "socks4": "socks4a",
+        }.get(scheme, scheme)
+        proxy_url = f"{proxy_scheme}://{auth}{hostname}:{int(port)}"
 
+    stamp = int(time.time() * 1000)
     targets = {
-        "cn": "https://myip.ipip.net/json",
-        "global": "https://ipinfo.io/json",
+        "cn": "https://api.cloudflare-cn.com/cdn-cgi/trace",
+        "global": f"https://jsonp-ip.appspot.com/?_t={stamp}",
+        "x": f"https://help.x.com/cdn-cgi/trace?_t={stamp}",
     }
+
+    def trace_values(text: str) -> dict:
+        values = {}
+        for line in (text or "").splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                values[key.strip()] = value.strip()
+        return values
+
     results = {}
     for mode in ("direct", "proxy"):
         proxies = {"http": proxy_url, "https": proxy_url} if proxy_url else {}
@@ -346,14 +363,14 @@ def api_proxy_test():
             try:
                 response = requests.get(url, proxies=proxies, timeout=12)
                 response.raise_for_status()
-                payload = response.json()
-                if region == "cn":
-                    data = payload.get("data") or {}
-                    ip = data.get("ip") or ""
-                    location = " ".join(str(x) for x in (data.get("location") or []) if x)
+                if region in ("cn", "x"):
+                    trace = trace_values(response.text)
+                    ip = trace.get("ip") or ""
+                    location = trace.get("loc") or ""
                 else:
+                    payload = response.json()
                     ip = payload.get("ip") or ""
-                    location = payload.get("country") or ""
+                    location = ""
                 results[key] = {
                     "ok": True,
                     "latency_ms": int(round((time.perf_counter() - started) * 1000)),

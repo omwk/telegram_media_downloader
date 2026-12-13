@@ -58,9 +58,11 @@ function formatText(value) {
 
 const proxyRowLabels = {
   direct_cn: '国内直连',
-  direct_global: '国外直连',
+  direct_global: '国外直连 · Appspot',
+  direct_x: 'X 直连',
   proxy_cn: '国内代理',
-  proxy_global: '国外代理',
+  proxy_global: '国外代理 · Appspot',
+  proxy_x: 'X 代理',
 }
 
 function proxyLabel(key) {
@@ -517,7 +519,7 @@ onMounted(load)
           {{ proxyBusy ? '测试中...' : '测试代理连通性' }}
         </button>
         <span class="proxy-test-hint">
-          使用上方当前填写的代理测试，不会保存配置。国内检测 myip.ipip.net，国外检测 ipinfo.io。
+          使用上方当前填写的代理测试，不会保存配置。国内检测 Cloudflare CN，国外检测 Appspot 与 X。
         </span>
       </div>
       <div v-if="proxyError" class="notice error">{{ proxyError }}</div>
