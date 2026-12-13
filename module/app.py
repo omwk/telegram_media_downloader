@@ -41,6 +41,57 @@ def _clean_required_text(value) -> str:
         return ""
     return text
 
+
+def consume_admin_password_reset(config_file: str) -> bool:
+    """One-shot password reset requested from config.yaml.
+
+    ``reset_admin_password: true`` is read directly from config.yaml on every
+    process start (SQLite is otherwise the source of truth for config). After
+    clearing the stored admin password the flag is written back as ``false``
+    so the next restart does not clear it again.
+    """
+    path = (
+        config_file
+        if os.path.isabs(config_file)
+        else os.path.join(os.path.abspath("."), config_file)
+    )
+    if not os.path.exists(path):
+        return False
+
+    yaml_loader = yaml.YAML()
+    try:
+        with open(path, encoding="utf-8") as yaml_file:
+            data = yaml_loader.load(yaml_file) or {}
+        if not isinstance(data, dict):
+            return False
+
+        flag = data.get("reset_admin_password", False)
+        if isinstance(flag, str):
+            flag = flag.strip().lower() in ("true", "1", "yes", "on")
+        if not bool(flag):
+            return False
+
+        storage = get_storage()
+        storage.set_setting("admin_password_hash", "")
+        storage.set_setting("admin_password_salt", "")
+
+        # web_login_secret is the legacy plaintext way to protect the admin
+        # page. Clear it too so the reset really results in open access.
+        stored_config = storage.get_config()
+        if isinstance(stored_config, dict) and stored_config.get("web_login_secret"):
+            stored_config["web_login_secret"] = ""
+            storage.save_config(stored_config)
+        if data.get("web_login_secret"):
+            data["web_login_secret"] = ""
+
+        data["reset_admin_password"] = False
+        with open(path, "w", encoding="utf-8") as yaml_file:
+            yaml_loader.dump(data, yaml_file)
+        return True
+    except Exception as exc:
+        logger.warning(f"Could not process reset_admin_password: {exc}")
+        return False
+
 # pylint: disable = R0902
 
 

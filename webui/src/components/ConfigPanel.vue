@@ -338,7 +338,7 @@ onMounted(load)
           </select>
         </div>
         <div class="field">
-          <label>后台管理密码 <Help tip="设置后登录后台需要输入密码；至少 4 位，单独保存。" /></label>
+          <label>后台管理密码 <Help tip="设置后登录后台需要输入密码；至少 4 位，单独保存。忘记密码时，在 config.yaml 中添加 reset_admin_password: true 并重启程序，启动后会自动清除密码并把该配置改回 false。" /></label>
           <div style="display: flex; gap: 10px">
             <input v-model="adminPassword" type="password" placeholder="至少 4 位" />
             <button class="btn" @click="savePassword">设置密码</button>

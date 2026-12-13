@@ -199,6 +199,18 @@ def init_web(
         ).start()
 
 
+def disable_admin_login_requirement() -> None:
+    """Apply a password reset without waiting for a full process restart.
+
+    ``init_web`` normally decides login mode once at startup. An in-place
+    restart keeps the web thread alive, so the reset switch also updates the
+    live Flask config here.
+    """
+    global web_login_users
+    web_login_users = {}
+    _flask_app.config["LOGIN_DISABLED"] = True
+
+
 # ----------------------------------------------------------------------
 # auth pages
 # ----------------------------------------------------------------------

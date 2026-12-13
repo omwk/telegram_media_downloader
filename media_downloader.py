@@ -16,7 +16,14 @@ from pyrogram.file_id import FileId
 from pyrogram.types import Audio, Document, Photo, Video, VideoNote, Voice
 from rich.logging import RichHandler
 
-from module.app import Application, ChatDownloadConfig, DownloadStatus, TaskNode, TaskType
+from module.app import (
+    Application,
+    ChatDownloadConfig,
+    DownloadStatus,
+    TaskNode,
+    TaskType,
+    consume_admin_password_reset,
+)
 from module.auth_service import AuthService
 from module.bot import _bot, start_download_bot, stop_download_bot
 from module.download_stat import update_download_status
@@ -35,7 +42,7 @@ from module.pyrogram_extension import (
     update_cloud_upload_stat,
     upload_telegram_chat,
 )
-from module.web import init_web
+from module.web import disable_admin_login_requirement, init_web
 from utils.format import truncate_filename, validate_title
 from utils.log import LogFilter
 from utils.meta import print_meta
@@ -1401,6 +1408,11 @@ def main():
     global auth_service, _main_client, _clients_ready
     app.is_running = True
     _clients_ready = False
+    if consume_admin_password_reset(app.config_file):
+        disable_admin_login_requirement()
+        logger.success(
+            "Admin password cleared from config.yaml; reset_admin_password reset to false."
+        )
     while not queue.empty():
         try:
             queue.get_nowait()
