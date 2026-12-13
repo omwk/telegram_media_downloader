@@ -1,14 +1,9 @@
 name: Code Quality
 
+# Disabled in this fork: upstream lint config targets the original project
+# and is not required for the GHCR image build.
 on:
-  pull_request:
-    branches: [ master ]
-    paths-ignore:
-      - 'README.md'
-  push:
-    branches: [ master ]
-    paths-ignore:
-      - 'README.md'
+  workflow_dispatch:
 
 jobs:
   pre-commit:

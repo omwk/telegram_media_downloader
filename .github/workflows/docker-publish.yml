@@ -1,11 +1,9 @@
 name: Docker Publish
 
+# Disabled in this fork: this workflow publishes to the upstream Docker Hub
+# account and requires secrets that a fork does not have. Use docker-ghcr.yml.
 on:
-  push:
-    branches:
-      - master
-    tags:
-      - 'v*'
+  workflow_dispatch:
 
 jobs:
   build-and-push:

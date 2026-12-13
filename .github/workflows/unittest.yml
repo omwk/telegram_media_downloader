@@ -1,14 +1,9 @@
 name: Unittest
 
+# Disabled in this fork: upstream test matrix pins old Python versions
+# that are no longer available on current GitHub-hosted runners.
 on:
-  push:
-    branches: [ master ]
-    paths-ignore:
-      - 'README.md'
-  pull_request:
-    branches: [ master ]
-    paths-ignore:
-      - 'README.md'
+  workflow_dispatch:
 
 jobs:
   build:
