@@ -94,29 +94,34 @@ pip3 install -r requirements.txt
 ## Docker容器
 > 更详细安装教程请查看wiki
 
-确保安装了 **docker** 和 **docker-compose**
+确保安装了 **docker** 和 **docker-compose**。本分支包含 Web 管理后台和 SQLite 持久化，**不能再使用上游镜像**，必须从源码构建。
+
 ```sh
-docker pull tangyoha/telegram_media_downloader:latest
-mkdir -p ~/app && mkdir -p ~/app/log/ && cd ~/app
-wget https://raw.githubusercontent.com/tangyoha/telegram_media_downloader/blob/master/docker-compose.yaml -O docker-compose.yaml
-wget https://raw.githubusercontent.com/tangyoha/telegram_media_downloader/blob/master/config.yaml -O config.yaml
-wget https://raw.githubusercontent.com/tangyoha/telegram_media_downloader/blob/master/data.yaml -O data.yaml
-# vi config.yaml and docker-compose.yaml
+git clone https://github.com/omwk/telegram_media_downloader.git
+cd telegram_media_downloader
+
+# 准备持久化目录
+mkdir -p downloads log sessions temp data
+
+# 按需修改配置。后台端口默认 5001，docker-compose.yaml 已映射 5001:5001
 vi config.yaml
 
-# 第一次需要前台启动
-# 输入你的电话号码和密码，然后退出(ctrl + c)
+# 第一次前台启动，完成 Telegram 登录（Web 登录页 http://127.0.0.1:5001）
 docker-compose run --rm telegram_media_downloader
 
-# 执行完以上操作后，后面的所有启动都在后台启动
+# 之后后台启动
 docker-compose up -d
 
-＃ 升级
-docker pull tangyoha/telegram_media_downloader:latest
-cd ~/app
+# 升级：拉源码后重新构建镜像（不会使用旧镜像）
+git pull
 docker-compose down
-docker-compose up -d
+docker-compose up -d --build
 ```
+
+说明：
+- `docker-compose.yaml` 使用 `build: .` 并标记镜像为 `telegram_media_downloader:local`，不会拉取 `tangyoha/telegram_media_downloader`。
+- `data/` 已挂载到容器，SQLite 数据库、配置和任务进度会在重启后保留。
+- 前端构建产物已随仓库提交，容器内无需 Node/npm。
 
 ## 升级安装
 

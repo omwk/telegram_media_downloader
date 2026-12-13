@@ -2,11 +2,15 @@ version: "3.3"
 
 services:
   telegram_media_downloader:
-    image: tangyoha/telegram_media_downloader:latest
-    build: .
+    # Always build from the local source tree. Do not pull the upstream image:
+    # this fork contains the web UI and persistence changes.
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: telegram_media_downloader:local
     ports:
-      # Here is what you need to edit
-      - "5000:5000"
+      # Web admin port. Change both sides if you set web_port differently.
+      - "5001:5001"
     #environment:
     #  - http_proxy=http://192.168.101.30:10811
     #  - https_proxy=http://192.168.101.30:10811
@@ -20,10 +24,9 @@ services:
       # The following is what you don't need to edit
       - "./config.yaml:/app/config.yaml"
       - "./data.yaml:/app/data.yaml"
+      # SQLite database (settings, tasks, progress, file index)
+      - "./data/:/app/data/"
       - "./log/:/app/log/"
       - "./sessions/:/app/sessions"
       - "./temp/:/app/temp"
-    #restart: "unless-stopped"
-# volumes:
-#   sessions:
-#   temp:
+    restart: "unless-stopped"
