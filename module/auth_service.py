@@ -180,6 +180,33 @@ class AuthService:
                 await self._client.connect()
             return self._client
 
+    async def connectivity_ping(self) -> Dict[str, Any]:
+        """Test Telegram reachability with the pre-login client.
+
+        QR / phone login already talks to Telegram before the main downloader
+        client exists, so the admin connectivity badge must not require a
+        logged-in session. help.getConfig is a lightweight RPC that works on an
+        unauthenticated client, which makes it suitable for this check.
+        """
+        started = time.perf_counter()
+        try:
+            client = await self._get_client()
+            await client.invoke(raw.functions.help.GetConfig())
+        except Exception as exc:
+            reason = type(exc).__name__
+            state = "flood_wait" if reason == "FloodWait" else "network_error"
+            return {
+                "ok": False,
+                "state": state,
+                "error": str(exc) or reason,
+            }
+        return {
+            "ok": True,
+            "state": "ok",
+            "latency_ms": int(round((time.perf_counter() - started) * 1000)),
+            "pre_login": True,
+        }
+
     async def close(self) -> None:
         async with self._lock:
             if self._client is not None:

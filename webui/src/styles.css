@@ -99,6 +99,9 @@ a { color: var(--primary); text-decoration: none; }
 .badge.danger { background: var(--danger-soft); color: var(--danger); }
 .badge.neutral { background: var(--surface-alt); color: var(--muted); }
 .badge.instant { background: var(--primary-soft); color: var(--primary); margin-left: 6px; }
+button.badge { border: 0; font-family: inherit; cursor: pointer; }
+button.badge:disabled { cursor: wait; opacity: 0.75; }
+.ping-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
 .btn {
   border: 1px solid var(--border);

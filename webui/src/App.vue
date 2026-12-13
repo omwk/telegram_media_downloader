@@ -13,6 +13,12 @@ const isLoginPage = window.location.pathname === '/login'
 const current = ref('dashboard')
 const status = ref(null)
 const toast = ref('')
+const pingState = ref('idle')
+const pingLatency = ref(null)
+const pingError = ref('')
+const pingPreLogin = ref(false)
+const pingBusy = ref(false)
+const pingTick = ref(0)
 
 const nav = [
   { key: 'dashboard', label: '概览' },
@@ -30,6 +36,69 @@ async function refreshStatus() {
     status.value = await api.get('/api/status')
   } catch (_) {
     status.value = null
+  }
+}
+
+function pingClass() {
+  const classes = {
+    ok: 'success',
+    testing: 'neutral',
+    idle: 'neutral',
+    not_logged_in: 'warning',
+    disconnected: 'warning',
+    flood_wait: 'warning',
+    session_invalid: 'danger',
+    network_error: 'danger',
+    error: 'danger',
+    unavailable: 'danger',
+  }
+  return classes[pingState.value] || 'neutral'
+}
+
+function pingLabel() {
+  if (pingState.value === 'testing') return '正在测试 Telegram...'
+  if (pingState.value === 'ok') return `Telegram ${pingLatency.value ?? 0} ms`
+  const labels = {
+    idle: '测试 Telegram 连通',
+    not_logged_in: '等待 Telegram 登录',
+    disconnected: 'Telegram 客户端未连接',
+    flood_wait: 'Telegram 请求过于频繁',
+    session_invalid: 'Telegram 会话已失效',
+    network_error: 'Telegram 网络异常',
+    error: '连通性测试失败',
+    unavailable: '连通性测试未就绪',
+  }
+  return labels[pingState.value] || '测试 Telegram 连通'
+}
+
+function pingTitle() {
+  if (pingState.value === 'ok') {
+    return pingPreLogin.value
+      ? 'Telegram 网络正常（登录前探测），点击可重新测试'
+      : 'Telegram 通讯正常，点击可重新测试'
+  }
+  if (pingError.value) return `${pingError.value}（点击重新测试）`
+  return '点击测试 Telegram 连通性和延迟'
+}
+
+async function testTelegram() {
+  if (pingBusy.value) return
+  pingBusy.value = true
+  pingState.value = 'testing'
+  pingError.value = ''
+  try {
+    const data = await api.post('/api/telegram/ping')
+    pingState.value = data.state || (data.ok ? 'ok' : 'error')
+    pingLatency.value = data.latency_ms ?? null
+    pingPreLogin.value = !!data.pre_login
+    pingError.value = data.error || ''
+    if (data.ok) pingTick.value += 1
+    await refreshStatus()
+  } catch (e) {
+    pingState.value = 'error'
+    pingError.value = e.message
+  } finally {
+    pingBusy.value = false
   }
 }
 
@@ -84,12 +153,16 @@ onMounted(() => {
       <div class="topbar">
         <h2>{{ pageTitle() }}</h2>
         <div class="topbar-actions">
-          <span
-            class="badge"
-            :class="status?.telegram?.authorized ? 'success' : 'warning'"
+          <button
+            class="badge ping-badge"
+            :class="pingClass()"
+            :title="pingTitle()"
+            :disabled="pingBusy"
+            @click="testTelegram"
           >
-            {{ status?.telegram?.authorized ? 'Telegram 已连接' : '等待 Telegram 登录' }}
-          </span>
+            <span class="ping-dot"></span>
+            {{ pingLabel() }}
+          </button>
           <button class="btn small" @click="refreshStatus">刷新</button>
           <button class="btn small" @click="restartApp">重启程序</button>
           <button class="btn small" @click="logout">退出</button>
@@ -99,7 +172,11 @@ onMounted(() => {
       <div v-if="toast" class="toast">{{ toast }}</div>
 
       <Dashboard v-if="current === 'dashboard'" :status="status" @refresh="refreshStatus" />
-      <TelegramLogin v-else-if="current === 'login'" @refresh="refreshStatus" />
+      <TelegramLogin
+        v-else-if="current === 'login'"
+        :ping-tick="pingTick"
+        @refresh="refreshStatus"
+      />
       <ConfigPanel v-else-if="current === 'config'" />
       <Tasks v-else-if="current === 'tasks'" />
       <History v-else-if="current === 'history'" />

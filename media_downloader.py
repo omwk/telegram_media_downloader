@@ -1298,6 +1298,74 @@ async def stop_server(client: pyrogram.Client):
     await client.stop()
 
 
+async def telegram_ping():
+    """
+    Run a real Telegram round trip for the admin UI latency check.
+
+    get_me() is used instead of a bare network ping: it proves both that the
+    configured proxy/network can reach Telegram and that the stored auth key
+    is still accepted. Errors are classified so the UI can tell an expired
+    session apart from a connectivity problem.
+    """
+    client = _main_client
+    if (
+        auth_service is not None
+        and (client is None or not client.is_connected or not auth_service.is_authorized())
+    ):
+        # Before login (or after logout) the main downloader client does not
+        # exist yet. The login client can still reach Telegram, so use it for a
+        # network-only check instead of reporting a false failure.
+        return await auth_service.connectivity_ping()
+    if client is None or not client.is_connected:
+        return {
+            "ok": False,
+            "state": "disconnected",
+            "error": "Telegram 客户端未连接，请稍后重试或重启程序",
+        }
+    if auth_service is None or not auth_service.is_authorized():
+        return {
+            "ok": False,
+            "state": "not_logged_in",
+            "error": "Telegram 尚未登录",
+        }
+
+    started = time.perf_counter()
+    try:
+        me = await client.get_me()
+    except SESSION_AUTH_ERRORS as exc:
+        reason = type(exc).__name__
+        auth_service.invalidate_account(reason)
+        return {
+            "ok": False,
+            "state": "session_invalid",
+            "error": reason,
+        }
+    except Exception as exc:
+        reason = type(exc).__name__
+        state = "flood_wait" if reason == "FloodWait" else "network_error"
+        return {
+            "ok": False,
+            "state": state,
+            "error": str(exc) or reason,
+        }
+
+    if me is None:
+        return {
+            "ok": False,
+            "state": "not_logged_in",
+            "error": "Telegram 未返回账号信息，请重新登录",
+        }
+
+    latency_ms = int(round((time.perf_counter() - started) * 1000))
+    auth_service.set_account(me, valid=True)
+    return {
+        "ok": True,
+        "state": "ok",
+        "latency_ms": latency_ms,
+        "user": auth_service.status().get("user"),
+    }
+
+
 def main():
     """Main function of the downloader."""
     global auth_service, _main_client, _clients_ready
@@ -1318,7 +1386,7 @@ def main():
         get_storage().clear_finished_queue()
         get_storage().mark_progress_interrupted()
         auth_service = AuthService(app)
-        init_web(app, auth_service, resume_task_by_id)
+        init_web(app, auth_service, resume_task_by_id, telegram_ping)
 
         if not auth_service.is_authorized():
             logger.warning(

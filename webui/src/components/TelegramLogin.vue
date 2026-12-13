@@ -1,13 +1,16 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import QRCode from 'qrcode'
 import { api } from '../api'
 
 const emit = defineEmits(['refresh'])
+const props = defineProps({ pingTick: { type: Number, default: 0 } })
 
 const tab = ref('qr')
 const authorized = ref(false)
 const userInfo = ref(null)
+const authUserId = ref(null)
+const accountValid = ref(null)
 const invalidReason = ref('')
 const qrUrl = ref('')
 const qrLoginUrl = ref('')
@@ -28,6 +31,8 @@ async function refreshAuth() {
     const data = await api.get('/api/auth/status')
     authorized.value = data.authorized
     userInfo.value = data.user || null
+    authUserId.value = data.user_id || null
+    accountValid.value = data.account_valid
     invalidReason.value = data.account_valid === false
       ? (data.invalid_reason || data.reason || 'session_expired')
       : ''
@@ -36,6 +41,8 @@ async function refreshAuth() {
     error.value = e.message
   }
 }
+
+watch(() => props.pingTick, () => refreshAuth())
 
 function stopPolling() {
   if (timer) {
@@ -159,10 +166,14 @@ onUnmounted(stopPolling)
     <div v-if="authorized" class="card">
       <h3>Telegram 已登录</h3>
       <div class="notice success">
-        当前账号：{{ userInfo?.first_name || userInfo?.username || userInfo?.id }}
+        当前账号：{{ userInfo?.first_name || userInfo?.username || userInfo?.id || authUserId || '未知' }}
         <span v-if="userInfo?.username"> (@{{ userInfo.username }})</span>
         <span v-if="userInfo?.phone"> · {{ userInfo.phone }}</span>
         <span v-if="userInfo?.id"> · ID {{ userInfo.id }}</span>
+        <span v-else-if="authUserId"> · ID {{ authUserId }}</span>
+      </div>
+      <div v-if="!userInfo && accountValid !== false" class="notice warn">
+        本地 Session 已存在，但尚未从 Telegram 获取账号资料。可能是程序刚启动或网络暂时不可达；点击顶部「测试 Telegram 连通」可重新验证。
       </div>
       <p class="card-subtitle">无需重复登录。如需切换账号，点击下方按钮退出，程序会自动清除 session 并重启到登录页。</p>
       <button class="btn danger" @click="logoutTelegram">退出 Telegram 登录</button>

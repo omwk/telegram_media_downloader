@@ -54,6 +54,7 @@ deAesCrypt = AesBase64("1234123412ABCDEF", "ABCDEF1234123412")
 _app: Application = None
 _auth_service = None
 _resume_task_callback = None
+_telegram_ping_callback = None
 _web_started = False
 _DIST_DIR = os.path.join(os.path.abspath("."), "module", "static", "dist")
 
@@ -85,9 +86,9 @@ def _has_spa() -> bool:
     return os.path.exists(os.path.join(_DIST_DIR, "index.html"))
 
 
-def _run_async(coro):
+def _run_async(coro, timeout: int = 90):
     """Run a coroutine on the application event loop from a Flask thread."""
-    return asyncio.run_coroutine_threadsafe(coro, _app.loop).result(timeout=90)
+    return asyncio.run_coroutine_threadsafe(coro, _app.loop).result(timeout=timeout)
 
 
 def _safe_path(rel_path: str) -> str:
@@ -149,13 +150,21 @@ def run_web_server(app: Application):
     )
 
 
-def init_web(app: Application, auth_service=None, resume_task_callback=None):
+def init_web(
+    app: Application,
+    auth_service=None,
+    resume_task_callback=None,
+    telegram_ping_callback=None,
+):
     """Initialize web routes and start the server thread once."""
-    global _app, _auth_service, _resume_task_callback, web_login_users, _web_started
+    global _app, _auth_service, _resume_task_callback, _telegram_ping_callback
+    global web_login_users, _web_started
     _app = app
     _auth_service = auth_service
     if resume_task_callback is not None:
         _resume_task_callback = resume_task_callback
+    if telegram_ping_callback is not None:
+        _telegram_ping_callback = telegram_ping_callback
 
     logging.getLogger("werkzeug").setLevel(
         logging.DEBUG if app.debug_web else logging.ERROR
@@ -273,6 +282,24 @@ def api_auth_status():
     if not _auth_service:
         return jsonify({"authorized": False, "reason": "auth service not ready"})
     return jsonify(_auth_service.status())
+
+
+@_flask_app.route("/api/telegram/ping", methods=["POST"])
+@login_required
+def api_telegram_ping():
+    """Test a real Telegram round trip and report latency / failure kind."""
+    if _telegram_ping_callback is None:
+        return jsonify(
+            {
+                "ok": False,
+                "state": "unavailable",
+                "error": "Telegram 连通性测试尚未就绪",
+            }
+        ), 503
+    try:
+        return jsonify(_run_async(_telegram_ping_callback(), timeout=15))
+    except Exception as exc:
+        return jsonify({"ok": False, "state": "error", "error": str(exc)})
 
 
 @_flask_app.route("/api/auth/phone/send", methods=["POST"])
