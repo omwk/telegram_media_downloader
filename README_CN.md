@@ -119,8 +119,10 @@ docker compose -f docker-compose.ghcr.yml up -d
 
 如果 NAS 没有终端，也可以直接在 Docker 管理界面添加容器：
 - 镜像：`ghcr.io/omwk/telegram_media_downloader:latest`
-- 端口：`5001:5001`
+- 网络：**host 模式**（不要做端口映射，见下方说明）
 - 挂载目录参考 `docker-compose.ghcr.yml`：`downloads`、`config.yaml`、`data.yaml`、`data`、`log`、`sessions`、`temp`、`rclone`
+
+> **为什么要 host 网络**：部分 NAS（如 fnOS）的 Docker 桥接/NAT 转发存在问题——容器端口用 `5101:5001` 映射后，NAS 本机 `curl 127.0.0.1` 正常，但局域网其它机器访问会超时。改用 host 网络后容器直接绑定 NAS 的 5001 端口，可正常访问。host 模式下不要再填端口映射，Web 端口改在 `config.yaml` 的 `web_port` 里设置。
 
 升级时只需重新拉取镜像并重建容器：
 ```sh
@@ -146,6 +148,7 @@ docker compose up -d --build
 
 说明：
 - `docker-compose.yml` 使用 `build: .` + `pull_policy: build`，只本地构建；`docker-compose.ghcr.yml` 只拉取 GHCR 镜像，不构建。
+- `docker-compose.ghcr.yml` 使用 `network_mode: host`（host 网络），解决部分 NAS 上桥接端口外部不可达的问题；Web 端口在 `config.yaml` 的 `web_port` 中修改。
 - `data/` 已挂载，SQLite 数据库、配置和任务进度会在重启后保留。
 - 前端构建产物已随仓库提交，容器内无需 Node/npm。
 - rclone 配置挂载为项目内 `./rclone/`，不依赖 `$HOME` 环境变量。
