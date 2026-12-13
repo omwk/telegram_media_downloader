@@ -326,7 +326,7 @@ onMounted(load)
       <p class="card-subtitle">决定文件保存在哪里，以及目录和文件名怎么生成。</p>
       <div class="form-grid">
         <div class="field full">
-          <label>保存根目录 <Help tip="所有下载文件的根目录。修改后需要完整重启程序。" /></label>
+          <label>保存根目录 <Help tip="所有下载文件的根目录，修改后需要完整重启程序。Docker 中请填容器内路径，默认是 /app/downloads；NAS 上的实际位置由 compose 的 volume 映射决定。" /></label>
           <input v-model="config.save_path" />
         </div>
         <div class="field full">
