@@ -1,5 +1,5 @@
 <script setup>
-import { h, onMounted, ref } from 'vue'
+import { computed, h, onMounted, ref } from 'vue'
 import { api } from '../api'
 
 // Small inline help bubble used next to every config label.
@@ -17,7 +17,18 @@ const Help = (props) =>
   )
 Help.props = ['tip']
 
-const config = ref({})
+// Keep every field the template dereferences defined from the very first
+// render. The proxy inputs use v-model="config.proxy.xxx", so a missing proxy
+// object crashes the whole page before load() finishes.
+const defaultProxy = {
+  scheme: 'socks5',
+  hostname: '127.0.0.1',
+  port: 10808,
+  username: '',
+  password: '',
+}
+
+const config = ref({ proxy: { ...defaultProxy } })
 const mediaTypes = ref([])
 const formatTypes = ['audio', 'document', 'video']
 const fileFormats = ref({ audio: 'all', document: 'all', video: 'all' })
@@ -55,6 +66,28 @@ function formatText(value) {
   if (Array.isArray(value)) return value.join(', ')
   return value ? String(value) : 'all'
 }
+
+// Comma-separated inputs must never write a plain string back into config:
+// the template renders these fields with .join(), which would throw on the
+// next keystroke. The setter always normalises to an array.
+function listModel(key) {
+  return computed({
+    get() {
+      const value = config.value[key]
+      if (Array.isArray(value)) return value.join(', ')
+      return value == null ? '' : String(value)
+    },
+    set(value) {
+      config.value[key] = splitList(value)
+    },
+  })
+}
+
+const filePrefixText = listModel('file_path_prefix')
+const namePrefixText = listModel('file_name_prefix')
+const allowedUsersText = listModel('allowed_user_ids')
+const filterAdsText = listModel('filter_advertisement_list')
+const replaceAdsText = listModel('replace_advertisement_list')
 
 const proxyRowLabels = {
   direct_cn: '国内直连',
@@ -125,8 +158,22 @@ async function load() {
       Number(data.min_instant_size || 0) / (1024 * 1024),
     ) || 8
 
-    if (!config.value.proxy) {
-      config.value.proxy = { scheme: 'socks5', hostname: '127.0.0.1', port: 10808 }
+    // Backend may return older configs where these are strings or missing.
+    // Normalise once here so all list fields stay arrays in the form state.
+    for (const key of [
+      'file_path_prefix',
+      'file_name_prefix',
+      'allowed_user_ids',
+      'filter_advertisement_list',
+      'replace_advertisement_list',
+    ]) {
+      const value = config.value[key]
+      config.value[key] = Array.isArray(value) ? [...value] : splitList(value)
+    }
+
+    config.value.proxy = {
+      ...defaultProxy,
+      ...((data.proxy && typeof data.proxy === 'object') ? data.proxy : {}),
     }
   } catch (e) {
     error.value = e.message
@@ -203,12 +250,12 @@ async function save() {
     payload.debug_web = !!payload.debug_web
 
     payload.proxy = {
-      scheme: payload.proxy.scheme,
-      hostname: payload.proxy.hostname,
-      port: Number(payload.proxy.port),
+      ...defaultProxy,
+      ...((payload.proxy && typeof payload.proxy === 'object') ? payload.proxy : {}),
     }
-    if (payload.proxy.username) payload.proxy.username = String(payload.proxy.username)
-    if (payload.proxy.password) payload.proxy.password = String(payload.proxy.password)
+    payload.proxy.port = Number(payload.proxy.port) || defaultProxy.port
+    payload.proxy.username = String(payload.proxy.username || '')
+    payload.proxy.password = String(payload.proxy.password || '')
 
     const chats = JSON.parse(chatText.value || '[]')
     if (chats.length) payload.chat = chats
@@ -366,11 +413,11 @@ onMounted(load)
         </div>
         <div class="field full">
           <label>目录层级 <Help tip="逗号分隔。可用值：chat_title（聊天标题）、media_datetime（日期）、media_type（媒体类型）。" /></label>
-          <input :value="(config.file_path_prefix || []).join(',')" @input="config.file_path_prefix = $event.target.value" />
+          <input v-model="filePrefixText" />
         </div>
         <div class="field full">
           <label>文件名组成 <Help tip="逗号分隔。可用值：message_id（消息 ID）、file_name（文件名）、caption（说明文字）。" /></label>
-          <input :value="(config.file_name_prefix || []).join(',')" @input="config.file_name_prefix = $event.target.value" />
+          <input v-model="namePrefixText" />
         </div>
         <div class="field">
           <label>文件名分隔符 <Help tip="拼接文件名组成部分时使用的文字，默认是 ' - '。" /></label>
@@ -424,7 +471,7 @@ onMounted(load)
       <div class="form-grid">
         <div class="field full">
           <label>允许使用 Bot 的用户 <Help tip="逗号分隔。用户名带 @，例如 @alice, @bob；留空则默认允许登录账号。" /></label>
-          <input :value="(config.allowed_user_ids || []).join(',')" @input="config.allowed_user_ids = $event.target.value" />
+          <input v-model="allowedUsersText" />
         </div>
         <div class="field">
           <label>转发频率限制（次/分钟） <Help tip="每分钟最多转发多少次，默认 33，通常不需要修改。" /></label>
@@ -432,11 +479,11 @@ onMounted(load)
         </div>
         <div class="field full">
           <label>过滤广告关键词 <Help tip="逗号分隔。包含这些文字的消息会被跳过。" /></label>
-          <input :value="(config.filter_advertisement_list || []).join(',')" @input="config.filter_advertisement_list = $event.target.value" />
+          <input v-model="filterAdsText" />
         </div>
         <div class="field full">
           <label>替换广告关键词 <Help tip="逗号分隔。命中后会按 Bot 中配置的替换规则处理文字。" /></label>
-          <input :value="(config.replace_advertisement_list || []).join(',')" @input="config.replace_advertisement_list = $event.target.value" />
+          <input v-model="replaceAdsText" />
         </div>
         <div class="field full">
           <label>按频道添加广告文字（JSON） <Help tip="对象形式，键是目标聊天 ID，值是要追加的文字。例如：123456 对应 来源：频道。" /></label>

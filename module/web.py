@@ -470,6 +470,13 @@ def api_config_get():
     data["debug_web"] = _app.debug_web
     data["media_types"] = list(_app.media_types or [])
     data["file_formats"] = dict(_app.file_formats or {})
+    # These are edited as comma-separated strings in the admin UI but stored
+    # as arrays. Always return arrays so the form never receives a scalar.
+    data["file_path_prefix"] = list(_app.file_path_prefix or [])
+    data["file_name_prefix"] = list(_app.file_name_prefix or [])
+    data["allowed_user_ids"] = list(_app.allowed_user_ids or [])
+    data["filter_advertisement_list"] = list(_app.filter_advertisement_list or [])
+    data["replace_advertisement_list"] = list(_app.replace_advertisement_list or [])
 
     # User-facing options that older stored configs may not contain yet.
     # Expose their effective values so the admin page never shows blank fields.
@@ -481,8 +488,6 @@ def api_config_get():
     data.setdefault("enable_instant_download", _app.enable_instant_download)
     data.setdefault("min_instant_size", _app.min_instant_size)
     data.setdefault("after_upload_telegram_delete", _app.after_upload_telegram_delete)
-    data.setdefault("filter_advertisement_list", list(_app.filter_advertisement_list or []))
-    data.setdefault("replace_advertisement_list", list(_app.replace_advertisement_list or []))
     data.setdefault("group_add_advertisement", dict(_app.group_add_advertisement or {}))
     data.setdefault("date_format", _app.date_format)
     data.setdefault("forward_limit", _app.forward_limit_call.max_limit_call_times)
