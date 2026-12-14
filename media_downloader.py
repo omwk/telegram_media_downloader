@@ -12,6 +12,7 @@ from typing import List, Optional, Tuple, Union
 
 import pyrogram
 from loguru import logger
+from pyrogram import utils
 from pyrogram.file_id import FileId
 from pyrogram.types import Audio, Document, Photo, Video, VideoNote, Voice
 from rich.logging import RichHandler
@@ -655,6 +656,10 @@ async def add_download_task(
                     return True
 
     node.download_status[message.id] = DownloadStatus.Downloading
+    # Persist the channel access_hash while the message/client are still valid,
+    # so a later restart can re-resolve this private channel instead of failing
+    # with PEER_ID_INVALID and leaving the task stuck in "queued".
+    await _persist_chat_peer(node.client or _main_client, node.chat_id)
     chat_title = _chat_display_title(message, node.chat_id)
     if chat_title:
         get_storage().save_chat_title(node.chat_id, chat_title)
@@ -1127,6 +1132,48 @@ async def download_all_chat(client: pyrogram.Client):
             value.need_check = True
 
 
+async def _persist_chat_peer(client: pyrogram.Client, chat_id) -> None:
+    """Cache a channel/supergroup's access_hash into the session storage.
+
+    Pyrogram resolves channels via channels.GetChannels(InputChannel(id, 0)),
+    but it skips "min" entities when caching peers, so for private channels the
+    access_hash is often never written to the session. After a restart the peer
+    is gone and get_chat()/get_messages() fail with PEER_ID_INVALID forever,
+    stranding resumed tasks in "queued". Here we explicitly fetch the channel
+    (using a client that can access it) and store the real access_hash.
+
+    Safe to call repeatedly and on any client: failures are non-fatal.
+    """
+    if client is None:
+        return
+    try:
+        # chat_id arrives as a string from SQLite and as int in memory; normalize.
+        chat_id = int(chat_id)
+        # Only channels/supergroups need an explicit access_hash. Users and
+        # basic groups are already handled by Pyrogram's normal flow.
+        if chat_id >= 0 or utils.get_peer_type(chat_id) != "channel":
+            return
+        peer_id = utils.get_channel_id(chat_id)
+        resolved = await client.resolve_peer(chat_id)
+        access_hash = getattr(resolved, "access_hash", None)
+        if access_hash is None:
+            return
+        await client.storage.update_peers(
+            [
+                (
+                    peer_id,
+                    access_hash,
+                    "channel",
+                    None,
+                    None,
+                )
+            ]
+        )
+        logger.debug(f"Cached channel peer {chat_id} access_hash in session")
+    except Exception as exc:
+        logger.debug(f"Could not cache channel peer {chat_id}: {exc}")
+
+
 async def _fetch_resume_message(chat_id, message_id, client, bot_client, via_bot):
     """Fetch one message while recovering a queued task.
 
@@ -1150,6 +1197,11 @@ async def _fetch_resume_message(chat_id, message_id, client, bot_client, via_bot
     for attempt in range(2):
         for current, by_bot in candidates:
             try:
+                # Persist the channel access_hash before get_chat(), otherwise
+                # a private channel resolved only in a previous run is gone
+                # from the session and both get_chat()/get_messages() fail with
+                # PEER_ID_INVALID on every restart.
+                await _persist_chat_peer(current, chat_id)
                 # Warm the peer cache; failure here is non-fatal because the
                 # get_messages() call below is the authoritative check.
                 try:
