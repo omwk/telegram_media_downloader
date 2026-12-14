@@ -163,6 +163,12 @@ class DownloadBot:
         download_chat_task: Callable,
     ):
         """Start bot"""
+        # A web-triggered in-place restart calls stop_download_bot() first,
+        # which sets is_running = False and cancels reply_task. start() then
+        # runs again in the SAME process, so restore the flag here. Otherwise
+        # the fresh update_reply_message() loop exits immediately and the bot
+        # silently stops reporting download progress after every restart.
+        self.is_running = True
         self.bot = pyrogram.Client(
             app.application_name + "_bot",
             api_hash=app.api_hash,
