@@ -1039,6 +1039,9 @@ async def worker(client: pyrogram.client.Client):
                 # there too. Otherwise a worker that already picked the task up is
                 # still rendered as "queued".
                 storage.set_progress_status(node.chat_id, message.id, "downloading")
+                # Keep the history row in sync so a resumed task is not still
+                # counted as "interrupted" in the dashboard while it downloads.
+                storage.set_record_status(node.chat_id, message.id, "downloading")
                 logger.info(f"Start download task {node.chat_id}/{message.id}")
                 if node.is_stop_transmission:
                     continue

@@ -396,6 +396,24 @@ class Storage:
                     (status, time.time(), str(chat_id), int(message_id)),
                 )
 
+    def set_record_status(self, chat_id, message_id: int, status: str) -> None:
+        """Sync a history row's status when a task (re)starts downloading.
+
+        download_records is the source of truth for the dashboard counters. A
+        task interrupted by a previous restart keeps an "interrupted" record;
+        once the worker picks it up again it is no longer interrupted, so move
+        that record to "downloading" too. Terminal states are left untouched so
+        a finished/skipped/failed task never flips back just because it was
+        re-queued by mistake.
+        """
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE download_records SET status = ?, error = '', "
+                "finished_at = ? WHERE chat_id = ? AND message_id = ? "
+                "AND status IN ('downloading', 'pending', 'queued', 'interrupted')",
+                (status, time.time(), str(chat_id), int(message_id)),
+            )
+
     def get_progress_item(self, chat_id, message_id: int) -> Optional[Dict[str, Any]]:
         with self._connect() as conn:
             row = conn.execute(
