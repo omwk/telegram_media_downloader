@@ -11,6 +11,7 @@ import Files from './components/Files.vue'
 
 const isLoginPage = window.location.pathname === '/login'
 const current = ref('dashboard')
+const sidebarOpen = ref(false)
 const status = ref(null)
 const toast = ref('')
 const pingState = ref('idle')
@@ -30,6 +31,11 @@ const nav = [
 ]
 
 const pageTitle = () => nav.find((item) => item.key === current.value)?.label || '概览'
+
+function navigate(key) {
+  current.value = key
+  sidebarOpen.value = false
+}
 
 async function refreshStatus() {
   try {
@@ -136,17 +142,23 @@ onUnmounted(() => clearInterval(statusTimer))
   <AdminLogin v-if="isLoginPage" />
 
   <div v-else class="app-shell">
-    <aside class="sidebar">
+    <div
+      v-if="sidebarOpen"
+      class="sidebar-backdrop"
+      @click="sidebarOpen = false"
+    ></div>
+    <aside class="sidebar" :class="{ open: sidebarOpen }">
       <div class="brand">
         <h1>Telegram Downloader</h1>
         <span>管理后台 · v{{ status?.version || '—' }}</span>
+        <button class="sidebar-close" @click="sidebarOpen = false" aria-label="关闭菜单">×</button>
       </div>
       <button
         v-for="item in nav"
         :key="item.key"
         class="nav-item"
         :class="{ active: current === item.key }"
-        @click="current = item.key"
+        @click="navigate(item.key)"
       >
         <span class="nav-dot"></span>
         {{ item.label }}
@@ -160,6 +172,7 @@ onUnmounted(() => clearInterval(statusTimer))
 
     <main class="main">
       <div class="topbar">
+        <button class="menu-toggle" @click="sidebarOpen = true" aria-label="打开菜单">☰</button>
         <h2>{{ pageTitle() }}</h2>
         <div class="topbar-actions">
           <button

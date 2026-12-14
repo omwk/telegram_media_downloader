@@ -88,7 +88,8 @@ onUnmounted(() => clearInterval(timer))
       </div>
 
       <div v-if="!items.length" class="empty">暂无下载记录</div>
-      <table v-else>
+      <div class="table-wrap" v-else>
+      <table>
         <thead>
           <tr>
             <th>状态</th>
@@ -115,6 +116,7 @@ onUnmounted(() => clearInterval(timer))
           </tr>
         </tbody>
       </table>
+      </div>
 
       <div class="toolbar" style="margin-top: 16px; margin-bottom: 0">
         <button class="btn small" :disabled="offset === 0" @click="prev">上一页</button>

@@ -298,7 +298,8 @@ onUnmounted(() => clearInterval(timer))
         {{ tab === 'active' ? '当前没有进行中或排队中的任务' : '暂无已完成任务' }}
       </div>
 
-      <table v-else-if="tab === 'active'">
+      <div class="table-wrap" v-else-if="tab === 'active'">
+      <table>
         <thead>
           <tr>
             <th class="check-col"></th>
@@ -373,8 +374,10 @@ onUnmounted(() => clearInterval(timer))
           </tr>
         </tbody>
       </table>
+      </div>
 
-      <table v-else>
+      <div class="table-wrap" v-else>
+      <table>
         <thead>
           <tr>
             <th class="check-col"></th>
@@ -421,6 +424,7 @@ onUnmounted(() => clearInterval(timer))
           </tr>
         </tbody>
       </table>
+      </div>
     </div>
   </div>
 </template>

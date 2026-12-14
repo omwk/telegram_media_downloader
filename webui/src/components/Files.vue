@@ -294,7 +294,8 @@ onMounted(() => load())
       <div v-if="!visibleItems.length" class="empty">
         {{ filterKind ? '当前列表没有该类型的资源' : '此目录为空' }}
       </div>
-      <table v-else>
+      <div class="table-wrap" v-else>
+      <table>
         <thead>
           <tr>
             <th class="check-col"></th>
@@ -331,6 +332,7 @@ onMounted(() => load())
           </tr>
         </tbody>
       </table>
+      </div>
     </div>
 
     <div v-if="deleteDialog" class="modal-backdrop" @click.self="closeDelete">
